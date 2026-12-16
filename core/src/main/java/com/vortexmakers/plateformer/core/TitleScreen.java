@@ -171,10 +171,13 @@ public class TitleScreen implements Screen {
         Gdx.gl.glClearColor(0.5f, 0.7f, 0.9f, 1);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
 
-        batch.begin();
+        // --- Fond couvrant 100 % de la fenêtre (quelle que soit sa taille) ---
+        com.vortexmakers.plateformer.utils.BackgroundRenderer.draw(batch, background);
 
-        // --- Fond plein écran ---
-        batch.draw(background, 0, 0, VW, VH);
+        // --- Contenu centré dans le repère 1080x720 ---
+        stage.getViewport().apply();
+        batch.setProjectionMatrix(stage.getViewport().getCamera().combined);
+        batch.begin();
 
         BitmapFont titleFont    = FontManager.getInstance().getTitle();
         BitmapFont subtitleFont = FontManager.getInstance().getSubtitle();

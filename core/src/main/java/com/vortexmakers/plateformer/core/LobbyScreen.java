@@ -472,14 +472,12 @@ public class LobbyScreen implements Screen, NetworkListener {
             showLobbySection();
         }
 
-        batch.setProjectionMatrix(camera.combined);
-        batch.begin();
-        batch.draw(backgroundTexture, 0, 0, VW, VH);
-        batch.end();
+        com.vortexmakers.plateformer.utils.BackgroundRenderer.draw(batch, backgroundTexture);
 
         stage.act(delta);
         stage.draw();
 
+        batch.setProjectionMatrix(stage.getViewport().getCamera().combined);
         batch.begin();
         BitmapFont sf = FontManager.getInstance().getSmall();
         sf.setColor(new Color(0.15f, 0.08f, 0.30f, 1f));

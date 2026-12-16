@@ -211,13 +211,11 @@ public class LevelWinScreen implements Screen, NetworkListener {
         Gdx.gl.glClearColor(0.4f, 0.7f, 0.3f, 1f);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
 
-        camera.update();
-        batch.setProjectionMatrix(camera.combined);
-        batch.begin();
+        com.vortexmakers.plateformer.utils.BackgroundRenderer.draw(batch, background, 0.82f, 0.96f, 0.72f, 1f);
 
-        batch.setColor(0.82f, 0.96f, 0.72f, 1f);
-        batch.draw(background, 0, 0, VW, VH);
-        batch.setColor(1f, 1f, 1f, 1f);
+        stage.getViewport().apply();
+        batch.setProjectionMatrix(stage.getViewport().getCamera().combined);
+        batch.begin();
 
         batch.setColor(0f, 0f, 0f, 0.30f);
         batch.draw(panelTex, PANEL_X + 5, PANEL_Y - 5, PANEL_W, PANEL_H);

@@ -220,15 +220,12 @@ public class GameOverScreen implements Screen, NetworkListener {
         Gdx.gl.glClearColor(0.2f, 0.1f, 0.15f, 1f);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
 
-        camera.update();
-        batch.setProjectionMatrix(camera.combined);
-        batch.begin();
+        com.vortexmakers.plateformer.utils.BackgroundRenderer.draw(batch, background);
+        com.vortexmakers.plateformer.utils.BackgroundRenderer.draw(batch, background, 0.55f, 0.22f, 0.32f, 0.72f);
 
-        batch.setColor(1f, 1f, 1f, 1f);
-        batch.draw(background, 0, 0, VW, VH);
-        batch.setColor(0.55f, 0.22f, 0.32f, 0.72f);
-        batch.draw(background, 0, 0, VW, VH);
-        batch.setColor(1f, 1f, 1f, 1f);
+        stage.getViewport().apply();
+        batch.setProjectionMatrix(stage.getViewport().getCamera().combined);
+        batch.begin();
 
         boolean allKo = "ALL_KO".equalsIgnoreCase(gameOverReason);
         String title = allKo ? "EQUIPE KO !" : "TEMPS ECOULE !";

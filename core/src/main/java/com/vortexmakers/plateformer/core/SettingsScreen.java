@@ -175,8 +175,11 @@ public class SettingsScreen implements Screen {
         Gdx.gl.glClearColor(0.5f,0.7f,0.9f,1);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
 
+        com.vortexmakers.plateformer.utils.BackgroundRenderer.draw(batch, background);
+
+        stage.getViewport().apply();
+        batch.setProjectionMatrix(stage.getViewport().getCamera().combined);
         batch.begin();
-        batch.draw(background, 0, 0, VW, VH);
 
         // Panneau central ombre
         batch.setColor(0,0,0,0.3f);

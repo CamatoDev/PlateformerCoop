@@ -88,8 +88,13 @@ public class GameScreen implements Screen, NetworkListener {
 
     // HUD & UI
     private final Map<String, Texture> hudPortraits = new HashMap<>();
+    private final Map<String, Texture> hudCardsByTheme = new HashMap<>();
     private Texture hudCoinIcon;
-    private Texture hudPanelBg;
+    private Texture hudCardShadowTex;
+    private Texture hudAvatarMedallionTex;
+    private Texture hudCoinCapsuleTex;
+    private Texture hudTagPillTex;
+    private Texture hudDividerTex;
     private Texture hudTimerBg;
     private Texture rescueBubbleTex;
     private String localCharacterType = "beige";
@@ -528,31 +533,191 @@ public class GameScreen implements Screen, NetworkListener {
     // HUD & UI (Cœurs P6 + Pièces + Niveau P5 + Bouton Pause)
     // ============================================================
 
+    private static float roundedBoxSdf(float px, float py, float halfW, float halfH, float r) {
+        float qx = Math.abs(px) - (halfW - r);
+        float qy = Math.abs(py) - (halfH - r);
+        float outX = Math.max(qx, 0f);
+        float outY = Math.max(qy, 0f);
+        float outside = (float) Math.sqrt(outX * outX + outY * outY);
+        float inside = Math.min(Math.max(qx, qy), 0f);
+        return outside + inside - r;
+    }
+
+    private static float smoothstep(float edge0, float edge1, float x) {
+        float t = Math.max(0f, Math.min(1f, (x - edge0) / (edge1 - edge0)));
+        return t * t * (3f - 2f * t);
+    }
+
+    /**
+     * Génère un rectangle arrondi anti-aliasé sans aucun artefact de chevauchement (Blending.None + SDF).
+     */
     private Texture createRoundedRect(int w, int h, Color color) {
         Pixmap px = new Pixmap(w, h, Pixmap.Format.RGBA8888);
-        px.setColor(color);
-        int r = Math.min(h / 2, 20);
-        px.fillRectangle(r, 0, w - 2 * r, h);
-        px.fillRectangle(0, r, w, h - 2 * r);
-        px.fillCircle(r, r, r);
-        px.fillCircle(w - r, r, r);
-        px.fillCircle(r, h - r, r);
-        px.fillCircle(w - r, h - r, r);
+        px.setBlending(Pixmap.Blending.None);
+
+        float halfW = w / 2f;
+        float halfH = h / 2f;
+        float r = Math.min(Math.min(halfW, halfH), 22f);
+
+        for (int y = 0; y < h; y++) {
+            float cy = (y + 0.5f) - halfH;
+            for (int x = 0; x < w; x++) {
+                float cx = (x + 0.5f) - halfW;
+                float d = roundedBoxSdf(cx, cy, halfW - 0.5f, halfH - 0.5f, r);
+                float cov = 1f - smoothstep(-0.75f, 0.75f, d);
+                if (cov > 0.004f) {
+                    px.drawPixel(x, y, Color.rgba8888(color.r, color.g, color.b, color.a * cov));
+                } else {
+                    px.drawPixel(x, y, 0);
+                }
+            }
+        }
+
         Texture t = new Texture(px);
+        t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+        px.dispose();
+        return t;
+    }
+
+    /**
+     * Génère une carte joueur Kawaii pastel avec double bordure (sticker blanc + liseré couleur),
+     * dégradé vertical doux et léger reflet bonbon sur la partie supérieure.
+     */
+    private Texture createKawaiiCardTexture(int w, int h, float radius,
+                                            Color topCol, Color botCol, Color accentBorder) {
+        Pixmap px = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+        px.setBlending(Pixmap.Blending.None);
+
+        float halfW = w / 2f;
+        float halfH = h / 2f;
+        float r = Math.min(radius, Math.min(halfW, halfH) - 1f);
+
+        for (int y = 0; y < h; y++) {
+            // y=0 est en haut dans un Pixmap LibGDX
+            float v = y / (float) Math.max(1, h - 1);
+            float cy = (y + 0.5f) - halfH;
+
+            float gradR = topCol.r + (botCol.r - topCol.r) * v;
+            float gradG = topCol.g + (botCol.g - topCol.g) * v;
+            float gradB = topCol.b + (botCol.b - topCol.b) * v;
+
+            // Léger reflet glossy sur le tiers supérieur
+            if (v < 0.36f) {
+                float gloss = (1f - (v / 0.36f)) * 0.10f;
+                gradR = Math.min(1f, gradR + gloss);
+                gradG = Math.min(1f, gradG + gloss);
+                gradB = Math.min(1f, gradB + gloss);
+            }
+
+            for (int x = 0; x < w; x++) {
+                float cx = (x + 0.5f) - halfW;
+                float d = roundedBoxSdf(cx, cy, halfW - 0.8f, halfH - 0.8f, r);
+                float outerAlpha = 1f - smoothstep(-0.8f, 0.8f, d);
+                if (outerAlpha <= 0.004f) {
+                    px.drawPixel(x, y, 0);
+                    continue;
+                }
+
+                // Transition bordure blanche externe (3.2px) -> liseré pastel (2px) -> intérieur dégradé
+                float tAccent = 1f - smoothstep(-3.8f, -2.5f, d);
+                float tFill = 1f - smoothstep(-5.8f, -4.5f, d);
+
+                float cr = 1f;
+                float cg = 1f;
+                float cb = 1f;
+
+                cr = cr + (accentBorder.r - cr) * tAccent;
+                cg = cg + (accentBorder.g - cg) * tAccent;
+                cb = cb + (accentBorder.b - cb) * tAccent;
+
+                cr = cr + (gradR - cr) * tFill;
+                cg = cg + (gradG - cg) * tFill;
+                cb = cb + (gradB - cb) * tFill;
+
+                px.drawPixel(x, y, Color.rgba8888(cr, cg, cb, 0.96f * outerAlpha));
+            }
+        }
+
+        Texture t = new Texture(px);
+        t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
         px.dispose();
         return t;
     }
 
     private Texture createCircleTexture(int diameter, Color fill, Color ring) {
         Pixmap px = new Pixmap(diameter, diameter, Pixmap.Format.RGBA8888);
-        int c = diameter / 2;
-        px.setColor(ring);
-        px.fillCircle(c, c, c - 1);
-        px.setColor(fill);
-        px.fillCircle(c, c, c - 4);
+        px.setBlending(Pixmap.Blending.None);
+        float c = diameter / 2f;
+        float maxR = c - 0.8f;
+
+        for (int y = 0; y < diameter; y++) {
+            float dy = (y + 0.5f) - c;
+            for (int x = 0; x < diameter; x++) {
+                float dx = (x + 0.5f) - c;
+                float dist = (float) Math.sqrt(dx * dx + dy * dy);
+                float outerCov = 1f - smoothstep(maxR - 0.8f, maxR + 0.8f, dist);
+                if (outerCov <= 0.004f) {
+                    px.drawPixel(x, y, 0);
+                    continue;
+                }
+                float innerT = 1f - smoothstep(maxR - 4.2f, maxR - 2.8f, dist);
+                float cr = ring.r + (fill.r - ring.r) * innerT;
+                float cg = ring.g + (fill.g - ring.g) * innerT;
+                float cb = ring.b + (fill.b - ring.b) * innerT;
+                float ca = (ring.a + (fill.a - ring.a) * innerT) * outerCov;
+                px.drawPixel(x, y, Color.rgba8888(cr, cg, cb, ca));
+            }
+        }
+
         Texture t = new Texture(px);
+        t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
         px.dispose();
         return t;
+    }
+
+    private Texture getHudCardTexture(String charType, boolean isKo) {
+        String key = isKo ? "ko" : ((charType != null && !charType.isEmpty()) ? charType.toLowerCase() : "beige");
+        Texture cached = hudCardsByTheme.get(key);
+        if (cached != null) return cached;
+
+        Color top, bot, border;
+        switch (key) {
+            case "ko":
+                top = new Color(1.00f, 0.84f, 0.88f, 1f);
+                bot = new Color(1.00f, 0.67f, 0.74f, 1f);
+                border = new Color(0.91f, 0.36f, 0.48f, 1f);
+                break;
+            case "green":
+                top = new Color(0.86f, 0.99f, 0.93f, 1f);
+                bot = new Color(0.68f, 0.94f, 0.82f, 1f);
+                border = new Color(0.38f, 0.80f, 0.63f, 1f);
+                break;
+            case "pink":
+                top = new Color(1.00f, 0.89f, 0.94f, 1f);
+                bot = new Color(1.00f, 0.75f, 0.86f, 1f);
+                border = new Color(0.93f, 0.53f, 0.70f, 1f);
+                break;
+            case "purple":
+                top = new Color(0.93f, 0.89f, 1.00f, 1f);
+                bot = new Color(0.83f, 0.75f, 1.00f, 1f);
+                border = new Color(0.64f, 0.53f, 0.92f, 1f);
+                break;
+            case "yellow":
+                top = new Color(1.00f, 0.98f, 0.82f, 1f);
+                bot = new Color(1.00f, 0.92f, 0.56f, 1f);
+                border = new Color(0.89f, 0.75f, 0.27f, 1f);
+                break;
+            case "beige":
+            default:
+                top = new Color(1.00f, 0.96f, 0.87f, 1f);
+                bot = new Color(0.98f, 0.87f, 0.68f, 1f);
+                border = new Color(0.86f, 0.69f, 0.43f, 1f);
+                break;
+        }
+
+        Texture card = createKawaiiCardTexture(306, 96, 26f, top, bot, border);
+        hudCardsByTheme.put(key, card);
+        return card;
     }
 
     private Texture getHudPortrait(String charType) {
@@ -563,6 +728,7 @@ public class GameScreen implements Screen, NetworkListener {
         String path = "Tiles/hud_player_" + key + ".png";
         if (Gdx.files.internal(path).exists()) {
             Texture t = new Texture(Gdx.files.internal(path));
+            t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
             hudPortraits.put(key, t);
             return t;
         }
@@ -571,10 +737,29 @@ public class GameScreen implements Screen, NetworkListener {
 
     private void loadHudTextures() {
         getHudPortrait(localCharacterType);
+        getHudCardTexture(localCharacterType, false);
+
         if (Gdx.files.internal("Tiles/hud_coin.png").exists()) {
             hudCoinIcon = new Texture(Gdx.files.internal("Tiles/hud_coin.png"));
+            hudCoinIcon.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
         }
-        hudPanelBg = createRoundedRect(290, 92, new Color(0.08f, 0.06f, 0.18f, 0.62f));
+
+        hudCardShadowTex = createRoundedRect(306, 96, new Color(0.14f, 0.08f, 0.24f, 0.24f));
+        hudAvatarMedallionTex = createCircleTexture(66, new Color(1f, 1f, 1f, 0.82f), new Color(1f, 1f, 1f, 0.98f));
+        hudCoinCapsuleTex = createKawaiiCardTexture(
+            104, 34, 17f,
+            new Color(0.28f, 0.19f, 0.45f, 1f),
+            new Color(0.20f, 0.13f, 0.34f, 1f),
+            new Color(0.45f, 0.34f, 0.68f, 1f)
+        );
+        hudTagPillTex = createRoundedRect(64, 22, Color.WHITE);
+
+        Pixmap divPx = new Pixmap(4, 2, Pixmap.Format.RGBA8888);
+        divPx.setColor(new Color(0.24f, 0.14f, 0.38f, 0.13f));
+        divPx.fill();
+        hudDividerTex = new Texture(divPx);
+        divPx.dispose();
+
         hudTimerBg = createRoundedRect(200, 60, Color.WHITE);
         rescueBubbleTex = createCircleTexture(64, new Color(1f, 0.85f, 0.92f, 0.55f), Color.WHITE);
 
@@ -603,47 +788,115 @@ public class GameScreen implements Screen, NetworkListener {
         batch.draw(hudPauseBar, x + 24f, y + 7f, 6f, 16f);
     }
 
-    private void renderPlayerHudCard(float x, float y, String charType, String label,
-                                     int score, int hp, int maxHp, boolean isKo) {
-        final float panelW = 290f, panelH = 92f;
-        final float portraitSize = 58f, coinSize = 26f, heartSize = 24f;
+    private void renderPlayerHudCard(float x, float y, String charType, String playerName,
+                                     boolean showHostTag, int score, int hp, int maxHp, boolean isKo) {
+        final float panelW = 306f, panelH = 96f;
+        final float medallionSize = 66f, portraitSize = 54f;
 
         BitmapFont bodyFont = FontManager.getInstance().getBody();
         BitmapFont smallFont = FontManager.getInstance().getSmall();
 
-        if (hudPanelBg != null) {
-            batch.setColor(0f, 0f, 0f, 0.32f);
-            batch.draw(hudPanelBg, x + 4f, y - 4f, panelW, panelH);
-            batch.setColor(isKo ? new Color(0.55f, 0.15f, 0.25f, 0.85f) : Color.WHITE);
-            batch.draw(hudPanelBg, x, y, panelW, panelH);
+        // 1. Ombre portée douce + Carte pastel aux couleurs du personnage
+        if (hudCardShadowTex != null) {
+            batch.draw(hudCardShadowTex, x + 3f, y - 5f, panelW, panelH);
+        }
+        Texture cardTex = getHudCardTexture(charType, isKo);
+        if (cardTex != null) {
+            batch.setColor(1f, 1f, 1f, 1f);
+            batch.draw(cardTex, x, y, panelW, panelH);
+        }
+
+        // 2. Médaillon circulaire blanc + Portrait de l'alien à gauche
+        float medX = x + 12f;
+        float medY = y + (panelH - medallionSize) / 2f;
+        if (hudAvatarMedallionTex != null) {
+            batch.draw(hudAvatarMedallionTex, medX, medY, medallionSize, medallionSize);
+        }
+        Texture portrait = getHudPortrait(charType);
+        if (portrait != null) {
+            float pOffset = (medallionSize - portraitSize) / 2f;
+            if (isKo) batch.setColor(0.85f, 0.65f, 0.72f, 0.9f);
+            batch.draw(portrait, medX + pOffset, medY + pOffset, portraitSize, portraitSize);
             batch.setColor(1f, 1f, 1f, 1f);
         }
 
-        Texture portrait = getHudPortrait(charType);
-        if (portrait != null) {
-            batch.draw(portrait, x + 10f, y + (panelH - portraitSize) / 2f, portraitSize, portraitSize);
+        // 3. Ligne supérieure : Nom du joueur + Pastille rôle / statut (HOTE ou KO)
+        float contentX = x + 88f;
+        smallFont.setColor(isKo ? new Color(0.52f, 0.11f, 0.20f, 1f) : new Color(0.22f, 0.13f, 0.35f, 1f));
+        glyphLayout.setText(smallFont, playerName);
+        smallFont.draw(batch, playerName, contentX, y + 81f);
+
+        String badgeText = isKo ? "KO !" : (showHostTag ? "HOTE" : null);
+        if (badgeText != null && hudTagPillTex != null) {
+            Color badgeCol = isKo
+                ? new Color(0.92f, 0.28f, 0.42f, 0.96f)
+                : new Color(0.53f, 0.42f, 0.88f, 0.95f);
+            glyphLayout.setText(smallFont, playerName);
+            float nameW = glyphLayout.width;
+
+            glyphLayout.setText(smallFont, badgeText);
+            float pillW = Math.max(52f, glyphLayout.width + 20f);
+            float pillH = 23f;
+            float pillX = Math.min(x + panelW - pillW - 14f, contentX + nameW + 10f);
+            float pillY = y + 61f;
+
+            batch.setColor(badgeCol);
+            batch.draw(hudTagPillTex, pillX, pillY, pillW, pillH);
+            batch.setColor(1f, 1f, 1f, 1f);
+
+            smallFont.setColor(Color.WHITE);
+            smallFont.draw(batch, badgeText,
+                pillX + (pillW - glyphLayout.width) / 2f,
+                pillY + (pillH + glyphLayout.height) / 2f + 1f);
         }
 
-        // Ligne 1 : Nom + Pièces
-        smallFont.setColor(isKo ? new Color(1f, 0.65f, 0.72f, 1f) : new Color(0.90f, 0.90f, 1f, 1f));
-        smallFont.draw(batch, isKo ? (label + " (KO)") : label, x + 76f, y + panelH - 12f);
-
-        if (hudCoinIcon != null) {
-            batch.draw(hudCoinIcon, x + 200f, y + panelH - 34f, coinSize, coinSize);
+        // Fine ligne séparatrice kawaii
+        if (hudDividerTex != null) {
+            batch.draw(hudDividerTex, contentX, y + 52f, panelW - 102f, 2f);
         }
-        bodyFont.setColor(1f, 0.96f, 0.72f, 1f);
-        bodyFont.draw(batch, "" + score, x + 230f, y + panelH - 11f);
 
-        // Ligne 2 : Cœurs de vie (P6)
+        // 4. Ligne inférieure gauche : 3 Cœurs (avec pulsation douce s'il ne reste qu'1 cœur !)
         Texture heartFull = assets.getHudHeartFull();
         Texture heartEmpty = assets.getHudHeartEmpty();
         int totalHearts = Math.max(1, maxHp);
+        float baseHeartSize = 27f;
+        boolean lastHeartAlert = (!isKo && hp == 1);
+
         for (int i = 0; i < totalHearts; i++) {
-            Texture hTex = (i < hp && !isKo) ? heartFull : heartEmpty;
-            if (hTex != null) {
-                batch.draw(hTex, x + 76f + i * (heartSize + 6f), y + 12f, heartSize, heartSize);
-            }
+            boolean filled = (i < hp && !isKo);
+            Texture hTex = filled ? heartFull : heartEmpty;
+            if (hTex == null) continue;
+
+            float pulse = (filled && lastHeartAlert)
+                ? (float) Math.sin(flashTimer * 8f) * 2.2f
+                : 0f;
+            float drawSize = baseHeartSize + pulse;
+            float hx = contentX + i * (baseHeartSize + 5f) - pulse / 2f;
+            float hy = y + 14f - pulse / 2f;
+
+            if (!filled) batch.setColor(1f, 1f, 1f, 0.72f);
+            batch.draw(hTex, hx, hy, drawSize, drawSize);
+            batch.setColor(1f, 1f, 1f, 1f);
         }
+
+        // 5. Ligne inférieure droite : Capsule sombre/prune dédiée aux pièces d'or
+        float capW = 104f, capH = 34f;
+        float capX = x + panelW - capW - 12f;
+        float capY = y + 11f;
+        if (hudCoinCapsuleTex != null) {
+            batch.draw(hudCoinCapsuleTex, capX, capY, capW, capH);
+        }
+        if (hudCoinIcon != null) {
+            batch.draw(hudCoinIcon, capX + 8f, capY + (capH - 22f) / 2f, 22f, 22f);
+        }
+        String scoreText = String.valueOf(score);
+        bodyFont.setColor(1f, 0.95f, 0.56f, 1f);
+        glyphLayout.setText(bodyFont, scoreText);
+        float textAreaLeft = capX + 34f;
+        float textAreaWidth = capW - 42f;
+        float scoreX = textAreaLeft + Math.max(0f, (textAreaWidth - glyphLayout.width) / 2f);
+        float scoreY = capY + (capH + glyphLayout.height) / 2f + 1f;
+        bodyFont.draw(batch, scoreText, scoreX, scoreY);
     }
 
     private void renderUI() {
@@ -653,7 +906,7 @@ public class GameScreen implements Screen, NetworkListener {
         final float W = Constants.SCREEN_WIDTH;
         final float H = Constants.SCREEN_HEIGHT;
         final float TOP = H - 10f;
-        final float panelW = 290f, panelH = 92f;
+        final float panelW = 306f, panelH = 96f;
 
         BitmapFont hudFont = FontManager.getInstance().getHUD();
         BitmapFont smallFont = FontManager.getInstance().getSmall();
@@ -662,7 +915,8 @@ public class GameScreen implements Screen, NetworkListener {
         renderPlayerHudCard(
             15f, TOP - panelH,
             localCharacterType,
-            networkManager.isHost() ? "Vous (Hote)" : "Vous",
+            "Vous",
+            networkManager.isHost(),
             localPlayerScore, localHp, localMaxHp, localDowned
         );
 
@@ -675,7 +929,12 @@ public class GameScreen implements Screen, NetworkListener {
             int rHp = remotePlayerHp.getOrDefault(pid, 3);
             int rMaxHp = remotePlayerMaxHp.getOrDefault(pid, 3);
             boolean rKo = downedPlayers.contains(pid);
-            renderPlayerHudCard(remoteX, remoteY, rChar, "Joueur " + pid, rScore, rHp, rMaxHp, rKo);
+            renderPlayerHudCard(
+                remoteX, remoteY, rChar,
+                "Joueur " + pid,
+                pid == 1,
+                rScore, rHp, rMaxHp, rKo
+            );
             remoteY -= (panelH + 10f);
         }
 
@@ -1219,8 +1478,16 @@ public class GameScreen implements Screen, NetworkListener {
             if (t != null) t.dispose();
         }
         hudPortraits.clear();
+        for (Texture t : hudCardsByTheme.values()) {
+            if (t != null) t.dispose();
+        }
+        hudCardsByTheme.clear();
         if (hudCoinIcon != null) hudCoinIcon.dispose();
-        if (hudPanelBg != null) hudPanelBg.dispose();
+        if (hudCardShadowTex != null) hudCardShadowTex.dispose();
+        if (hudAvatarMedallionTex != null) hudAvatarMedallionTex.dispose();
+        if (hudCoinCapsuleTex != null) hudCoinCapsuleTex.dispose();
+        if (hudTagPillTex != null) hudTagPillTex.dispose();
+        if (hudDividerTex != null) hudDividerTex.dispose();
         if (hudTimerBg != null) hudTimerBg.dispose();
         if (rescueBubbleTex != null) rescueBubbleTex.dispose();
         if (hudPauseBtnBg != null) hudPauseBtnBg.dispose();
