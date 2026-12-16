@@ -1,72 +1,87 @@
 package com.vortexmakers.plateformer.utils;
 
-
-// IMPORTATIONS ===========================================
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Texture;
-import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.utils.Disposable;
+import com.vortexmakers.plateformer.levels.BiomeTheme;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
- * ASSETMANAGER - Gère le chargement et l'accès à toutes les ressources graphiques
- *
- * Responsabilités :
- * - Charger les textures au démarrage
- * - Fournir un accès centralisé aux assets
- * - Gérer la disposition des ressources
- * - Optimiser la mémoire en évitant les doublons
- *
- * Design Pattern : Singleton pour un accès global
+ * ASSETMANAGER - Gère le chargement et l'accès centralisé à toutes les ressources graphiques.
  */
 public class AssetManager implements Disposable {
 
-    // INSTANCE SINGLETON
+    public static class BiomeTiles {
+        public Texture groundTopLeft;
+        public Texture groundTopMid;
+        public Texture groundTopRight;
+        public Texture groundCenter;
+        public Texture groundSingle;
+        public Texture floatLeft;
+        public Texture floatMid;
+        public Texture floatRight;
+        public Texture cloudLeft;
+        public Texture cloudMid;
+        public Texture cloudRight;
+        public Texture backgroundLayer;
+    }
+
+    public static class EnemyTextures {
+        public Texture rest;
+        public Texture walkA;
+        public Texture walkB;
+        public Texture flat;
+    }
+
     private static AssetManager instance;
 
-    // TEXTURES - PLAYERS (tous les personnages)
+    private final List<Texture> ownedTextures = new ArrayList<>();
     private Map<String, PlayerTextures> characterTextures;
+    private Map<BiomeTheme, BiomeTiles> biomeTilesMap;
+    private Map<String, EnemyTextures> enemyTexturesMap;
 
-    // TEXTURES - PLATFORMES
+    // Plateformes génériques (compatibilité)
     private Texture platformBlock;
     private Texture platformTerrain;
+    private Texture blockPlank;
 
-    // TEXTURES - COLLECTIBLES
+    // Collectibles & Objets
     private Texture coinTexture;
     private Texture keyTexture;
+    private Texture heartPickupTexture;
+    private Texture springIdleTexture;
+    private Texture springOutTexture;
 
-    // TEXTURES - PIÈGES
+    // Pièges
     private Texture spikeTexture;
 
-    // TEXTURES - DRAPEAU
+    // Drapeaux (Fin & Checkpoints)
     private Texture flagGreenA;
     private Texture flagGreenB;
+    private Texture flagOff;
+    private Texture flagBlueA;
+    private Texture flagBlueB;
 
-    // TEXTURES - BACKGROUND
+    // HUD Vies
+    private Texture hudHeartFull;
+    private Texture hudHeartHalf;
+    private Texture hudHeartEmpty;
+
+    // Backgrounds communs
     private Texture backgroundSky;
     private Texture backgroundHills;
     private Texture backgroundClouds;
     private Texture backgroundTrees;
 
-    // ÉTATS
     private boolean assetsLoaded = false;
 
-    /**
-     * CONSTRUCTEUR PRIVÉ - Pattern Singleton
-     *
-     * Pourquoi Singleton ?
-     * → Évite d'avoir plusieurs instances qui chargent les mêmes assets
-     * → Accès global depuis n'importe quelle classe
-     * → Contrôle centralisé du cycle de vie
-     */
-    private AssetManager() {
-        // Le chargement sera fait explicitement via loadAssets()
-    }
+    private AssetManager() {}
 
-    /**
-     * POINT D'ACCÈS GLOBAL - Retourne l'instance unique
-     */
     public static AssetManager getInstance() {
         if (instance == null) {
             instance = new AssetManager();
@@ -74,17 +89,19 @@ public class AssetManager implements Disposable {
         return instance;
     }
 
-    /**
-     * CHARGEMENT DE TOUS LES ASSETS
-     *
-     * Pourquoi une méthode séparée pour le chargement ?
-     * → Permet de contrôler quand le chargement a lieu
-     * → Peut afficher un écran de chargement
-     * → Gestion d'erreurs centralisée
-     */
+    private Texture loadNearest(String path) {
+        Texture tex = new Texture(Gdx.files.internal(path));
+        tex.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        ownedTextures.add(tex);
+        return tex;
+    }
+
     public void loadAssets() {
+        if (assetsLoaded) return;
         try {
-            // PLAYERS - Tous les personnages (128x128)
+            ownedTextures.clear();
+
+            // 1. Personnages (128x128)
             characterTextures = new HashMap<>();
             characterTextures.put("beige", loadCharacterTextures("character_beige"));
             characterTextures.put("green", loadCharacterTextures("character_green"));
@@ -92,43 +109,86 @@ public class AssetManager implements Disposable {
             characterTextures.put("purple", loadCharacterTextures("character_purple"));
             characterTextures.put("yellow", loadCharacterTextures("character_yellow"));
 
-            // PLATFORMES - Tiles (64x64)
-            platformBlock = new Texture(Gdx.files.internal("Tiles/block_empty.png"));
-            platformTerrain = new Texture(Gdx.files.internal("Tiles/terrain_grass_block_top.png"));
+            // 2. Tuiles multi-biomes (3-slices sol, plateformes flottantes, nuages mobiles, décor)
+            biomeTilesMap = new EnumMap<>(BiomeTheme.class);
+            for (BiomeTheme theme : BiomeTheme.values()) {
+                biomeTilesMap.put(theme, loadBiomeTiles(theme));
+            }
 
-            // DRAPEAU - Tiles (128x128)
-            flagGreenA = new Texture(Gdx.files.internal("Tiles/Double/flag_red_a.png"));
-            flagGreenB = new Texture(Gdx.files.internal("Tiles/Double/flag_red_b.png"));
+            // Compatibilité plateformes de base
+            platformBlock = loadNearest("Tiles/block_empty.png");
+            platformTerrain = biomeTilesMap.get(BiomeTheme.GRASS).groundTopMid;
+            blockPlank = loadNearest("Tiles/block_planks.png");
 
-            // COLLECTIBLES - Tiles (64x64)
-            coinTexture = new Texture(Gdx.files.internal("Tiles/coin_gold.png"));
-            keyTexture = new Texture(Gdx.files.internal("Tiles/key_yellow.png"));
+            // 3. Ennemis (Slimes normaux et à piques)
+            enemyTexturesMap = new HashMap<>();
+            enemyTexturesMap.put("slime_normal", loadEnemyTextures("slime_normal"));
+            enemyTexturesMap.put("slime_spike", loadEnemyTextures("slime_spike"));
 
-            // PIÈGES - Tiles (64x64)
-            spikeTexture = new Texture(Gdx.files.internal("Tiles/spikes.png"));
+            // 4. Drapeaux (Fin + Checkpoints intermédiaires)
+            flagGreenA = loadNearest("Tiles/Double/flag_red_a.png");
+            flagGreenB = loadNearest("Tiles/Double/flag_red_b.png");
+            flagOff = loadNearest("Tiles/flag_off.png");
+            flagBlueA = loadNearest("Tiles/flag_blue_a.png");
+            flagBlueB = loadNearest("Tiles/flag_blue_b.png");
 
-            // BACKGROUND - Backgrounds (256x256)
-            backgroundSky = new Texture(Gdx.files.internal("Backgrounds/background_solid_sky.png"));
-            backgroundHills = new Texture(Gdx.files.internal("Backgrounds/background_color_hills.png"));
-            backgroundClouds = new Texture(Gdx.files.internal("Backgrounds/background_clouds.png"));
-            backgroundTrees = new Texture(Gdx.files.internal("Backgrounds/background_color_trees.png"));
+            // 5. Collectibles & Objets interactifs
+            coinTexture = loadNearest("Tiles/coin_gold.png");
+            keyTexture = loadNearest("Tiles/key_yellow.png");
+            heartPickupTexture = loadNearest("Tiles/heart.png");
+            springIdleTexture = loadNearest("Tiles/spring.png");
+            springOutTexture = loadNearest("Tiles/spring_out.png");
 
-            // CONFIGURATION DES TEXTURES
-            // Pour le pixel art, on veut un filtrage "nearest" pour rester net
-            setTextureFilterNearest();
+            // 6. HUD Vies
+            hudHeartFull = loadNearest("Tiles/hud_heart.png");
+            hudHeartHalf = loadNearest("Tiles/hud_heart_half.png");
+            hudHeartEmpty = loadNearest("Tiles/hud_heart_empty.png");
+
+            // 7. Pièges
+            spikeTexture = loadNearest("Tiles/spikes.png");
+
+            // 8. Backgrounds
+            backgroundSky = loadNearest("Backgrounds/background_solid_sky.png");
+            backgroundHills = loadNearest("Backgrounds/background_color_hills.png");
+            backgroundClouds = loadNearest("Backgrounds/background_clouds.png");
+            backgroundTrees = loadNearest("Backgrounds/background_color_trees.png");
 
             assetsLoaded = true;
-            System.out.println("Assets chargés avec succès !");
-
+            System.out.println("Assets chargés avec succès (" + ownedTextures.size() + " textures) !");
         } catch (Exception e) {
             System.err.println("Erreur lors du chargement des assets: " + e.getMessage());
             e.printStackTrace();
         }
     }
 
-    /**
-     * CHARGER TOUTES LES TEXTURES D'UN PERSONNAGE
-     */
+    private BiomeTiles loadBiomeTiles(BiomeTheme theme) {
+        String p = "Tiles/terrain_" + theme.tilePrefix + "_";
+        BiomeTiles bt = new BiomeTiles();
+        bt.groundTopLeft = loadNearest(p + "block_top_left.png");
+        bt.groundTopMid = loadNearest(p + "block_top.png");
+        bt.groundTopRight = loadNearest(p + "block_top_right.png");
+        bt.groundCenter = loadNearest(p + "block_center.png");
+        bt.groundSingle = loadNearest(p + "block.png");
+        bt.floatLeft = loadNearest(p + "horizontal_left.png");
+        bt.floatMid = loadNearest(p + "horizontal_middle.png");
+        bt.floatRight = loadNearest(p + "horizontal_right.png");
+        bt.cloudLeft = loadNearest(p + "cloud_left.png");
+        bt.cloudMid = loadNearest(p + "cloud_middle.png");
+        bt.cloudRight = loadNearest(p + "cloud_right.png");
+        bt.backgroundLayer = loadNearest(theme.backgroundPath);
+        return bt;
+    }
+
+    private EnemyTextures loadEnemyTextures(String prefix) {
+        String base = "Enemies/Default/" + prefix + "_";
+        EnemyTextures et = new EnemyTextures();
+        et.rest = loadNearest(base + "rest.png");
+        et.walkA = loadNearest(base + "walk_a.png");
+        et.walkB = loadNearest(base + "walk_b.png");
+        et.flat = loadNearest(base + "flat.png");
+        return et;
+    }
+
     private PlayerTextures loadCharacterTextures(String characterName) {
         Texture idle = new Texture(Gdx.files.internal("Characters/" + characterName + "_idle.png"));
         Texture jump = new Texture(Gdx.files.internal("Characters/" + characterName + "_jump.png"));
@@ -136,194 +196,90 @@ public class AssetManager implements Disposable {
         Texture walkB = new Texture(Gdx.files.internal("Characters/" + characterName + "_walk_b.png"));
         Texture hit = new Texture(Gdx.files.internal("Characters/" + characterName + "_hit.png"));
 
-        // Configuration du filtre
         idle.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         jump.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         walkA.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         walkB.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         hit.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
 
-        System.out.println("Personnage chargé : " + characterName);
-
         return new PlayerTextures(idle, jump, walkA, walkB, hit);
     }
 
-
-    /**
-     * CONFIGURATION DU FILTRE TEXTURE - Néarest pour pixel art
-     *
-     * Pourquoi Nearest et pas Linear ?
-     * → Pixel art : on veut des pixels nets, pas flous
-     * → Linear ferait de l'anti-aliasing et flouterait l'image
-     * → Nearest préserve les contours nets
-     */
-    private void setTextureFilterNearest() {
-        platformBlock.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-        platformTerrain.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-
-        coinTexture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-        keyTexture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-
-        spikeTexture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-
-        // Drapeau
-        flagGreenA.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-        flagGreenB.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-
-        backgroundSky.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-        backgroundHills.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-        backgroundClouds.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-        backgroundTrees.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-    }
-
-    // GETTERS - PLAYERS
-
-    /**
-     * Obtenir les textures d'un type de personnage
-     */
     public PlayerTextures getCharacterTextures(String characterType) {
         checkAssetsLoaded();
         PlayerTextures textures = characterTextures.get(characterType);
         if (textures == null) {
-            System.err.println("Personnage inconnu : " + characterType + ", utilisation de beige par défaut");
             return characterTextures.get("beige");
         }
         return textures;
     }
 
-    /**
-     * Vérifier si un type de personnage existe
-     */
     public boolean hasCharacter(String characterType) {
-        return characterTextures.containsKey(characterType);
+        return characterTextures != null && characterTextures.containsKey(characterType);
     }
 
-    /**
-     * Obtenir tous les types de personnages disponibles
-     */
     public String[] getAvailableCharacters() {
         return new String[]{"beige", "green", "pink", "purple", "yellow"};
     }
 
-
-    // GETTERS - PLATFORMES
-
-    public Texture getPlatformBlock() {
+    public BiomeTiles getBiomeTiles(BiomeTheme theme) {
         checkAssetsLoaded();
-        return platformBlock;
+        BiomeTiles bt = biomeTilesMap.get(theme != null ? theme : BiomeTheme.GRASS);
+        return bt != null ? bt : biomeTilesMap.get(BiomeTheme.GRASS);
     }
 
-    public Texture getPlatformTerrain() {
+    public EnemyTextures getEnemyTextures(String enemyType) {
         checkAssetsLoaded();
-        return platformTerrain;
+        EnemyTextures et = enemyTexturesMap.get(enemyType);
+        return et != null ? et : enemyTexturesMap.get("slime_normal");
     }
 
-    // GETTERS - COLLECTIBLES
+    public Texture getPlatformBlock() { checkAssetsLoaded(); return platformBlock; }
+    public Texture getPlatformTerrain() { checkAssetsLoaded(); return platformTerrain; }
+    public Texture getBlockPlank() { checkAssetsLoaded(); return blockPlank; }
+    public Texture getCoinTexture() { checkAssetsLoaded(); return coinTexture; }
+    public Texture getSpikeTexture() { checkAssetsLoaded(); return spikeTexture; }
+    public Texture getKeyTexture() { checkAssetsLoaded(); return keyTexture; }
+    public Texture getHeartPickupTexture() { checkAssetsLoaded(); return heartPickupTexture; }
+    public Texture getSpringIdleTexture() { checkAssetsLoaded(); return springIdleTexture; }
+    public Texture getSpringOutTexture() { checkAssetsLoaded(); return springOutTexture; }
+    public Texture getFlagGreenA() { checkAssetsLoaded(); return flagGreenA; }
+    public Texture getFlagGreenB() { checkAssetsLoaded(); return flagGreenB; }
+    public Texture getFlagOff() { checkAssetsLoaded(); return flagOff; }
+    public Texture getFlagBlueA() { checkAssetsLoaded(); return flagBlueA; }
+    public Texture getFlagBlueB() { checkAssetsLoaded(); return flagBlueB; }
+    public Texture getHudHeartFull() { checkAssetsLoaded(); return hudHeartFull; }
+    public Texture getHudHeartHalf() { checkAssetsLoaded(); return hudHeartHalf; }
+    public Texture getHudHeartEmpty() { checkAssetsLoaded(); return hudHeartEmpty; }
+    public Texture getBackgroundSky() { checkAssetsLoaded(); return backgroundSky; }
+    public Texture getBackgroundHills() { checkAssetsLoaded(); return backgroundHills; }
+    public Texture getBackgroundClouds() { checkAssetsLoaded(); return backgroundClouds; }
+    public Texture getBackgroundTrees() { checkAssetsLoaded(); return backgroundTrees; }
 
-    public Texture getCoinTexture() {
-        checkAssetsLoaded();
-        return coinTexture;
-    }
-
-    // GETTER - PIÈGES
-
-    public Texture getSpikeTexture() {
-        checkAssetsLoaded();
-        return spikeTexture;
-    }
-
-    public Texture getKeyTexture() {
-        checkAssetsLoaded();
-        return keyTexture;
-    }
-
-    // Getters drapeau
-    public Texture getFlagGreenA() {
-        checkAssetsLoaded();
-        return flagGreenA;
-    }
-
-    public Texture getFlagGreenB() {
-        checkAssetsLoaded();
-        return flagGreenB;
-    }
-
-    // GETTERS - BACKGROUND
-
-    public Texture getBackgroundSky() {
-        checkAssetsLoaded();
-        return backgroundSky;
-    }
-
-    public Texture getBackgroundHills() {
-        checkAssetsLoaded();
-        return backgroundHills;
-    }
-
-    public Texture getBackgroundClouds() {
-        checkAssetsLoaded();
-        return backgroundClouds;
-    }
-
-    public Texture getBackgroundTrees() {
-        checkAssetsLoaded();
-        return backgroundTrees;
-    }
-
-    /**
-     * VÉRIFICATION QUE LES ASSETS SONT CHARGÉS
-     *
-     * Sécurité : évite les NullPointerException
-     */
     private void checkAssetsLoaded() {
         if (!assetsLoaded) {
             throw new IllegalStateException("Assets non chargés ! Appeler loadAssets() d'abord.");
         }
     }
 
-    /**
-     * LIBÉRATION DES RESSOURCES - Très important !
-     */
     @Override
     public void dispose() {
-        // PLAYERS
         if (characterTextures != null) {
             for (PlayerTextures textures : characterTextures.values()) {
-                if (textures != null) {
-                    textures.dispose();
-                }
+                if (textures != null) textures.dispose();
             }
             characterTextures.clear();
         }
-
-        // PLATFORMES
-        if (platformBlock != null) platformBlock.dispose();
-        if (platformTerrain != null) platformTerrain.dispose();
-
-        // COLLECTIBLES
-        if (coinTexture != null) coinTexture.dispose();
-        if (keyTexture != null) keyTexture.dispose();
-
-        // PIÈGES
-        if (spikeTexture != null) spikeTexture.dispose();
-
-        // Drapeau
-        if (flagGreenA != null) flagGreenA.dispose();
-        if (flagGreenB != null) flagGreenB.dispose();
-
-        // BACKGROUND
-        if (backgroundSky != null) backgroundSky.dispose();
-        if (backgroundHills != null) backgroundHills.dispose();
-        if (backgroundClouds != null) backgroundClouds.dispose();
-        if (backgroundTrees != null) backgroundTrees.dispose();
-
+        for (Texture t : ownedTextures) {
+            if (t != null) t.dispose();
+        }
+        ownedTextures.clear();
+        if (biomeTilesMap != null) biomeTilesMap.clear();
+        if (enemyTexturesMap != null) enemyTexturesMap.clear();
         assetsLoaded = false;
         System.out.println("Assets libérés de la mémoire");
     }
 
-    /**
-     * STATUT DE CHARGEMENT
-     */
     public boolean areAssetsLoaded() {
         return assetsLoaded;
     }

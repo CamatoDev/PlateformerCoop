@@ -2,11 +2,20 @@ package com.vortexmakers.plateformer.network.messages;
 
 /**
  * MESSAGE DE LANCEMENT DE PARTIE
- * Envoyé par le serveur quand tous les joueurs sont prêts
+ * Transporte les métadonnées du niveau chargé par l'hôte (id, nom, biome, largeur).
  */
 public class GameStartMessage extends NetworkMessage {
+    public String levelId = "1-1";
+    public String levelDisplayName = "Monde 1-1 : Plaines Emeraude";
+    public String biome = "GRASS";
+    public int worldWidth = 5000;
 
-    public GameStartMessage() {
-        // Constructeur vide requis par Kryo
+    public GameStartMessage() {}
+
+    public GameStartMessage(String levelId, String levelDisplayName, String biome, int worldWidth) {
+        this.levelId = levelId;
+        this.levelDisplayName = levelDisplayName;
+        this.biome = biome;
+        this.worldWidth = worldWidth;
     }
 }

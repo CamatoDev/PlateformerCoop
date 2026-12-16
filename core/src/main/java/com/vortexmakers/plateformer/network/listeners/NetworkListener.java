@@ -1,12 +1,9 @@
 package com.vortexmakers.plateformer.network.listeners;
 
-
 import com.vortexmakers.plateformer.network.messages.*;
+
 /**
  * INTERFACE POUR ÉCOUTER LES ÉVÉNEMENTS RÉSEAU
- *
- * Les écrans (LobbyScreen, GameScreen) implémentent cette interface
- * pour recevoir les messages réseau.
  */
 public interface NetworkListener {
     void onPlayerJoined(PlayerJoinMessage message);
@@ -26,6 +23,18 @@ public interface NetworkListener {
     void onPlayerReadyStateReceived(LobbyStateMessage message);
     void onGameStartReceived();
 
-    /** Un joueur a ouvert / fermé son menu pause (implémentation optionnelle). */
+    /** Un joueur a ouvert / fermé son menu pause. */
     default void onPlayerPauseChanged(PlayerPauseMessage message) {}
+
+    /** Réception de l'état des ennemis (Slimes). */
+    default void onEnemyStateReceived(EnemyStateMessage message) {}
+
+    /** Réception de l'état des plateformes mobiles. */
+    default void onMovingPlatformStateReceived(MovingPlatformStateMessage message) {}
+
+    /** Réception de l'état des objets interactifs (ressorts, checkpoints, cœurs). */
+    default void onLevelObjectsStateReceived(LevelObjectsStateMessage message) {}
+
+    /** Réception d'un Game Over déclenché par le serveur (temps écoulé ou toute l'équipe KO). */
+    default void onGameOverReceived(GameOverMessage message) {}
 }

@@ -1,0 +1,87 @@
+{
+  "id": "1-2",
+  "worldId": 1,
+  "levelNumber": 2,
+  "displayName": "Monde 1-2 : Cimes Suspendues",
+  "biome": "SAND",
+  "worldWidth": 4800,
+  "timeLimit": 180.0,
+  "spawnX": 60.0,
+  "spawnY": 110.0,
+  "finishFlagX": 4560.0,
+  "finishFlagY": 32.0,
+  "platforms": [
+    { "x": 0, "y": 0, "width": 512, "height": 32, "type": 0 },
+    { "x": 256, "y": 96, "width": 128, "height": 32, "type": 0 },
+
+    { "x": 832, "y": 0, "width": 384, "height": 32, "type": 0 },
+    { "x": 928, "y": 112, "width": 192, "height": 32, "type": 0 },
+
+    { "x": 1344, "y": 0, "width": 320, "height": 32, "type": 0 },
+    { "x": 1440, "y": 192, "width": 160, "height": 32, "type": 0 },
+    { "x": 1712, "y": 224, "width": 160, "height": 32, "type": 0 },
+
+    { "x": 1984, "y": 0, "width": 448, "height": 32, "type": 0 },
+    { "x": 2144, "y": 108, "width": 160, "height": 32, "type": 0 },
+
+    { "x": 2848, "y": 0, "width": 384, "height": 32, "type": 0 },
+    { "x": 2976, "y": 180, "width": 160, "height": 32, "type": 0 },
+    { "x": 3248, "y": 220, "width": 160, "height": 32, "type": 0 },
+
+    { "x": 3520, "y": 0, "width": 352, "height": 32, "type": 0 },
+    { "x": 3648, "y": 112, "width": 160, "height": 32, "type": 0 },
+
+    { "x": 4224, "y": 0, "width": 576, "height": 32, "type": 0 },
+    { "x": 4352, "y": 96, "width": 160, "height": 32, "type": 0 }
+  ],
+  "movingPlatforms": [
+    { "startX": 544, "startY": 48, "endX": 704, "endY": 48, "width": 128, "height": 32, "speed": 85 },
+    { "startX": 2480, "startY": 48, "endX": 2704, "endY": 128, "width": 128, "height": 32, "speed": 90 },
+    { "startX": 3910, "startY": 64, "endX": 4080, "endY": 64, "width": 128, "height": 32, "speed": 95 }
+  ],
+  "springs": [
+    { "x": 1376, "y": 32 },
+    { "x": 2880, "y": 32 },
+    { "x": 3744, "y": 144 }
+  ],
+  "checkpoints": [
+    { "x": 2030, "y": 32 },
+    { "x": 3560, "y": 32 }
+  ],
+  "spikes": [
+    { "x": 384, "y": 32 },
+    { "x": 960, "y": 32 },
+    { "x": 1536, "y": 32 },
+    { "x": 2208, "y": 32 },
+    { "x": 2336, "y": 32 },
+    { "x": 3040, "y": 32 },
+    { "x": 3744, "y": 32 },
+    { "x": 4416, "y": 32 }
+  ],
+  "enemies": [
+    { "type": "slime_normal", "x": 880, "y": 32, "minX": 845, "maxX": 930, "speed": 70 },
+    { "type": "slime_normal", "x": 990, "y": 144, "minX": 940, "maxX": 1080, "speed": 65 },
+    { "type": "slime_spike",  "x": 1490, "y": 224, "minX": 1450, "maxX": 1565, "speed": 55 },
+    { "type": "slime_normal", "x": 2120, "y": 32, "minX": 2070, "maxX": 2180, "speed": 75 },
+    { "type": "slime_spike",  "x": 3100, "y": 32, "minX": 3080, "maxX": 3200, "speed": 65 },
+    { "type": "slime_normal", "x": 3680, "y": 144, "minX": 3655, "maxX": 3720, "speed": 65 },
+    { "type": "slime_normal", "x": 4300, "y": 32, "minX": 4250, "maxX": 4385, "speed": 80 }
+  ],
+  "hearts": [
+    { "x": 1776, "y": 266 },
+    { "x": 3312, "y": 262 }
+  ],
+  "coins": [
+    { "x": 160, "y": 60 }, { "x": 290, "y": 136 }, { "x": 330, "y": 136 },
+    { "x": 600, "y": 100 }, { "x": 650, "y": 100 }, { "x": 700, "y": 100 },
+    { "x": 960, "y": 152 }, { "x": 1010, "y": 152 }, { "x": 1060, "y": 152 },
+    { "x": 1140, "y": 60 }, { "x": 1480, "y": 232 }, { "x": 1530, "y": 232 },
+    { "x": 1740, "y": 264 }, { "x": 1820, "y": 264 }, { "x": 1600, "y": 60 },
+    { "x": 2170, "y": 148 }, { "x": 2220, "y": 148 }, { "x": 2270, "y": 148 },
+    { "x": 2560, "y": 120 }, { "x": 2610, "y": 145 }, { "x": 2660, "y": 170 },
+    { "x": 3010, "y": 220 }, { "x": 3060, "y": 220 }, { "x": 3280, "y": 260 },
+    { "x": 3350, "y": 260 }, { "x": 3680, "y": 152 }, { "x": 3760, "y": 250 },
+    { "x": 3980, "y": 115 }, { "x": 4030, "y": 115 },
+    { "x": 4380, "y": 136 }, { "x": 4430, "y": 136 }, { "x": 4500, "y": 60 }
+  ]
+}

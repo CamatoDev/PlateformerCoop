@@ -1,14 +1,10 @@
 package com.vortexmakers.plateformer.network.messages;
 
-
 import java.util.HashMap;
 import java.util.Map;
 
 public class GameStateMessage extends NetworkMessage {
-    // Map : PlayerID → Données du joueur
     public Map<Integer, PlayerData> playerStates;
-
-    // Temps serveur pour synchronisation
     public long serverTime;
 
     public GameStateMessage() {
@@ -16,17 +12,20 @@ public class GameStateMessage extends NetworkMessage {
     }
 
     /**
-     * DONNÉES D'UN JOUEUR - Position, vitesse, état
+     * DONNÉES D'UN JOUEUR - Position, vitesse, état, vies (cœurs), KO et score autoritaire.
      */
     public static class PlayerData {
         public float x, y;
         public float velocityX, velocityY;
         public boolean isGrounded;
         public String playerName;
+        public int hp = 3;
+        public int maxHp = 3;
+        public boolean isDowned = false;
+        public boolean isInvincible = false;
+        public int score = 0;
 
-        public PlayerData() {
-            // Constructeur vide requis par Kryo
-        }
+        public PlayerData() {}
 
         public PlayerData(float x, float y, float velocityX, float velocityY,
                           boolean isGrounded, String playerName) {
