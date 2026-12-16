@@ -33,7 +33,7 @@ public class GameScreen implements Screen, NetworkListener {
     private final NetworkManager networkManager;
     private int localPlayerId = -1;
     private float networkUpdateTimer = 0f;
-    private int inputSequence = 0;
+    private static int globalInputSequence = 1;
     private boolean jumpInputCaptured = false;
 
     // Joueurs & États
@@ -322,8 +322,9 @@ public class GameScreen implements Screen, NetworkListener {
                 boolean jumpPressed = !controlsBlocked && jumpInputCaptured;
                 jumpInputCaptured = false;
 
-                int currentSequence = inputSequence;
-                inputSequence = (inputSequence + 1) % Constants.MAX_SEQUENCE;
+                int currentSequence = globalInputSequence;
+                globalInputSequence = (globalInputSequence + 1) % Constants.MAX_SEQUENCE;
+                if (globalInputSequence <= 0) globalInputSequence = 1;
 
                 networkManager.sendPlayerInput(leftPressed, rightPressed, jumpPressed, currentSequence);
             }
@@ -1198,6 +1199,7 @@ public class GameScreen implements Screen, NetworkListener {
 
     @Override
     public void show() {
+        Gdx.input.setInputProcessor(null);
         loadHudTextures();
         AudioManager.getInstance().playGameMusic();
         pauseMenu = new PauseMenu(new PauseMenu.Callbacks() {

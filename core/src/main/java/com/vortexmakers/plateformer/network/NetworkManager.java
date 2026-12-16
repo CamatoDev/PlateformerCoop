@@ -254,6 +254,7 @@ public class NetworkManager {
         serverTickCounter = 0;
         playersWhoFinished.clear();
         playerReadyStates.clear();
+        lastReceivedSequence.clear();
 
         int idx = 0;
         for (ServerPlayer player : serverPlayers.values()) {
@@ -1186,7 +1187,8 @@ public class NetworkManager {
         if (sp == null) return;
 
         Integer lastSeq = lastReceivedSequence.get(message.playerId);
-        if (lastSeq != null) {
+        // Si inputSequence repart à zéro (nouveau GameScreen) ou dépassement circulaire, accepter immédiatement
+        if (lastSeq != null && message.inputSequence > 2) {
             int diff = message.inputSequence - lastSeq;
             if (diff < -500000) diff += Constants.MAX_SEQUENCE;
             if (diff < 0) return;
