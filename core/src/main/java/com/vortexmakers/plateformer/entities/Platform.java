@@ -46,7 +46,6 @@ public class Platform implements GameEntity {
         if (assets == null) return;
         AssetManager.BiomeTiles tiles = assets.getBiomeTiles(biomeTheme);
         float tileSize = Constants.PLATFORM_HEIGHT; // 32px monde
-        int cols = Math.max(1, (int) Math.ceil(bounds.width / tileSize));
         int rows = Math.max(1, (int) Math.ceil(bounds.height / tileSize));
 
         boolean isGround = (platformType == 0 && bounds.y <= 1f);
@@ -57,43 +56,62 @@ public class Platform implements GameEntity {
             float drawH = Math.min(tileSize, bounds.y + bounds.height - drawY);
             boolean isTopRow = (row == rows - 1);
 
-            for (int col = 0; col < cols; col++) {
-                float drawX = bounds.x + col * tileSize;
-                float drawW = Math.min(tileSize, bounds.x + bounds.width - drawX);
-
-                Texture tex;
-                if (isBlock) {
-                    tex = assets.getPlatformBlock();
-                } else if (cols == 1) {
-                    tex = isTopRow ? tiles.groundSingle : tiles.groundCenter;
-                } else if (isGround || rows > 1) {
-                    if (!isTopRow) {
-                        tex = tiles.groundCenter;
-                    } else if (col == 0) {
-                        tex = tiles.groundTopLeft;
-                    } else if (col == cols - 1) {
-                        tex = tiles.groundTopRight;
-                    } else {
-                        tex = tiles.groundTopMid;
-                    }
-                } else {
-                    // Plateforme flottante 3-slices (extrémités arrondies)
-                    if (col == 0) {
-                        tex = tiles.floatLeft;
-                    } else if (col == cols - 1) {
-                        tex = tiles.floatRight;
-                    } else {
-                        tex = tiles.floatMid;
-                    }
+            if (isBlock) {
+                int cols = Math.max(1, (int) Math.ceil(bounds.width / tileSize));
+                Texture tex = assets.getPlatformBlock();
+                for (int col = 0; col < cols; col++) {
+                    float drawX = bounds.x + col * tileSize;
+                    float drawW = Math.min(tileSize, bounds.x + bounds.width - drawX);
+                    int srcW = Math.max(1, Math.round(tex.getWidth() * (drawW / tileSize)));
+                    int srcH = Math.max(1, Math.round(tex.getHeight() * (drawH / tileSize)));
+                    batch.draw(tex, drawX, drawY, drawW, drawH, 0, 0, srcW, srcH, false, false);
                 }
-
-                float uvRatioW = drawW / tileSize;
-                float uvRatioH = drawH / tileSize;
-                int srcW = Math.max(1, Math.round(tex.getWidth() * uvRatioW));
-                int srcH = Math.max(1, Math.round(tex.getHeight() * uvRatioH));
-
-                batch.draw(tex, drawX, drawY, drawW, drawH, 0, 0, srcW, srcH, false, false);
+                continue;
             }
+
+            // Si la plateforme fait <= 1 tuile de large : tuile unique complète aux 2 bords arrondis
+            if (bounds.width <= tileSize + 1f) {
+                Texture single = isTopRow ? tiles.groundSingle : tiles.groundCenter;
+                batch.draw(single, bounds.x, drawY, bounds.width, drawH);
+                continue;
+            }
+
+            Texture leftTex;
+            Texture midTex;
+            Texture rightTex;
+            if (!isTopRow) {
+                leftTex = tiles.groundCenter;
+                midTex = tiles.groundCenter;
+                rightTex = tiles.groundCenter;
+            } else if (isGround || rows > 1) {
+                leftTex = tiles.groundTopLeft;
+                midTex = tiles.groundTopMid;
+                rightTex = tiles.groundTopRight;
+            } else {
+                leftTex = tiles.floatLeft;
+                midTex = tiles.floatMid;
+                rightTex = tiles.floatRight;
+            }
+
+            // Toujours dessiner les deux capuchons arrondis gauche et droit EN ENTIER (jamais coupés !)
+            float capW = Math.min(tileSize, bounds.width / 2f);
+            float leftX = bounds.x;
+            float rightX = bounds.x + bounds.width - capW;
+            float midStart = leftX + capW;
+            float midTotalW = Math.max(0f, rightX - midStart);
+
+            // Remplissage central (entre le capuchon gauche et le capuchon droit)
+            float curX = midStart;
+            while (curX < rightX - 0.5f) {
+                float segW = Math.min(tileSize, rightX - curX);
+                int srcW = Math.max(1, Math.round(midTex.getWidth() * (segW / tileSize)));
+                int srcH = Math.max(1, Math.round(midTex.getHeight() * (drawH / tileSize)));
+                batch.draw(midTex, curX, drawY, segW, drawH, 0, 0, srcW, srcH, false, false);
+                curX += segW;
+            }
+
+            batch.draw(leftTex, leftX, drawY, capW, drawH);
+            batch.draw(rightTex, rightX, drawY, capW, drawH);
         }
     }
 

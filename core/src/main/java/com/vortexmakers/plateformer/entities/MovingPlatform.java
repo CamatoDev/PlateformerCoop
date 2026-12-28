@@ -52,26 +52,26 @@ public class MovingPlatform implements GameEntity {
         if (assets == null) return;
         AssetManager.BiomeTiles tiles = assets.getBiomeTiles(biomeTheme);
         float tileSize = Constants.PLATFORM_HEIGHT;
-        int cols = Math.max(1, (int) Math.ceil(bounds.width / tileSize));
 
-        for (int col = 0; col < cols; col++) {
-            float drawX = bounds.x + col * tileSize;
-            float drawW = Math.min(tileSize, bounds.x + bounds.width - drawX);
-
-            Texture tex;
-            if (cols == 1) {
-                tex = tiles.cloudMid;
-            } else if (col == 0) {
-                tex = tiles.cloudLeft;
-            } else if (col == cols - 1) {
-                tex = tiles.cloudRight;
-            } else {
-                tex = tiles.cloudMid;
-            }
-
-            int srcW = Math.max(1, Math.round(tex.getWidth() * (drawW / tileSize)));
-            batch.draw(tex, drawX, bounds.y, drawW, bounds.height, 0, 0, srcW, tex.getHeight(), false, false);
+        if (bounds.width <= tileSize + 1f) {
+            batch.draw(tiles.cloudMid, bounds.x, bounds.y, bounds.width, bounds.height);
+            return;
         }
+
+        float capW = Math.min(tileSize, bounds.width / 2f);
+        float leftX = bounds.x;
+        float rightX = bounds.x + bounds.width - capW;
+        float curX = leftX + capW;
+
+        while (curX < rightX - 0.5f) {
+            float segW = Math.min(tileSize, rightX - curX);
+            int srcW = Math.max(1, Math.round(tiles.cloudMid.getWidth() * (segW / tileSize)));
+            batch.draw(tiles.cloudMid, curX, bounds.y, segW, bounds.height, 0, 0, srcW, tiles.cloudMid.getHeight(), false, false);
+            curX += segW;
+        }
+
+        batch.draw(tiles.cloudLeft, leftX, bounds.y, capW, bounds.height);
+        batch.draw(tiles.cloudRight, rightX, bounds.y, capW, bounds.height);
     }
 
     @Override
