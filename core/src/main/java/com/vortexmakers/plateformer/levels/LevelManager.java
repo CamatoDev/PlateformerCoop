@@ -12,7 +12,7 @@ import java.util.Map;
 
 /**
  * LEVELMANAGER - Charge et indexe les niveaux définis en JSON dans assets/Levels/.
- * Ordonne la progression des niveaux et permet d'obtenir le niveau suivant.
+ * Ordonne la progression par monde et par niveau.
  */
 public class LevelManager {
 
@@ -27,7 +27,8 @@ public class LevelManager {
 
     private static final String[] ORDERED_LEVEL_FILES = new String[]{
         "Levels/world1_level1.json",
-        "Levels/world1_level2.json"
+        "Levels/world1_level2.json",
+        "Levels/world1_level3.json"
     };
 
     private final Map<String, LevelDefinition> levelsById = new LinkedHashMap<>();
@@ -50,7 +51,7 @@ public class LevelManager {
                     if (def != null && def.id != null) {
                         levelsById.put(def.id, def);
                         orderedIds.add(def.id);
-                        System.out.println("[LevelManager] Niveau chargé : " + def.id + " (" + def.displayName + ", biome=" + def.biome + ")");
+                        System.out.println("[LevelManager] Niveau chargé : " + def.id + " (" + def.displayName + ")");
                     }
                 } else {
                     System.err.println("[LevelManager] Fichier niveau introuvable : " + path);
@@ -62,7 +63,6 @@ public class LevelManager {
         }
 
         if (levelsById.isEmpty()) {
-            // Niveau de secours minimal si les JSON sont absents
             LevelDefinition fallback = new LevelDefinition();
             fallback.id = "1-1";
             fallback.platforms.add(new LevelDefinition.PlatformDef(0, 0, 1200, 32, 0));
@@ -82,6 +82,7 @@ public class LevelManager {
         json.setElementType(LevelDefinition.class, "movingPlatforms", LevelDefinition.MovingPlatformDef.class);
         json.setElementType(LevelDefinition.class, "spikes", LevelDefinition.PointDef.class);
         json.setElementType(LevelDefinition.class, "coins", LevelDefinition.PointDef.class);
+        json.setElementType(LevelDefinition.class, "gems", LevelDefinition.PointDef.class);
         json.setElementType(LevelDefinition.class, "hearts", LevelDefinition.PointDef.class);
         json.setElementType(LevelDefinition.class, "springs", LevelDefinition.PointDef.class);
         json.setElementType(LevelDefinition.class, "checkpoints", LevelDefinition.PointDef.class);
@@ -100,6 +101,22 @@ public class LevelManager {
             return levelsById.get(levelId);
         }
         return levelsById.get(orderedIds.get(0));
+    }
+
+    public LevelDefinition getLevelOrNull(String levelId) {
+        loadLevels();
+        return levelId != null ? levelsById.get(levelId) : null;
+    }
+
+    public List<LevelDefinition> getLevelsForWorld(int worldId) {
+        loadLevels();
+        List<LevelDefinition> result = new ArrayList<>();
+        for (LevelDefinition def : levelsById.values()) {
+            if (def.worldId == worldId) {
+                result.add(def);
+            }
+        }
+        return result;
     }
 
     public boolean hasNextLevel(String currentLevelId) {

@@ -53,6 +53,8 @@ public class AssetManager implements Disposable {
     // Collectibles & Objets
     private Texture coinTexture;
     private Texture keyTexture;
+    private Texture starTexture;
+    private Texture[] gemTextures;
     private Texture heartPickupTexture;
     private Texture springIdleTexture;
     private Texture springOutTexture;
@@ -135,6 +137,13 @@ public class AssetManager implements Disposable {
             // 5. Collectibles & Objets interactifs
             coinTexture = loadNearest("Tiles/coin_gold.png");
             keyTexture = loadNearest("Tiles/key_yellow.png");
+            starTexture = loadNearest("Tiles/star.png");
+            gemTextures = new Texture[]{
+                loadNearest("Tiles/gem_blue.png"),
+                loadNearest("Tiles/gem_green.png"),
+                loadNearest("Tiles/gem_red.png"),
+                loadNearest("Tiles/gem_yellow.png")
+            };
             heartPickupTexture = loadNearest("Tiles/heart.png");
             springIdleTexture = loadNearest("Tiles/spring.png");
             springOutTexture = loadNearest("Tiles/spring_out.png");
@@ -238,6 +247,13 @@ public class AssetManager implements Disposable {
     public Texture getPlatformTerrain() { checkAssetsLoaded(); return platformTerrain; }
     public Texture getBlockPlank() { checkAssetsLoaded(); return blockPlank; }
     public Texture getCoinTexture() { checkAssetsLoaded(); return coinTexture; }
+    public Texture getStarTexture() { checkAssetsLoaded(); return starTexture; }
+    public Texture getGemTexture(int index) {
+        checkAssetsLoaded();
+        if (gemTextures == null || gemTextures.length == 0) return coinTexture;
+        int safeIdx = Math.abs(index) % gemTextures.length;
+        return gemTextures[safeIdx];
+    }
     public Texture getSpikeTexture() { checkAssetsLoaded(); return spikeTexture; }
     public Texture getKeyTexture() { checkAssetsLoaded(); return keyTexture; }
     public Texture getHeartPickupTexture() { checkAssetsLoaded(); return heartPickupTexture; }

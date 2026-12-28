@@ -86,11 +86,18 @@ public class GameOverScreen implements Screen, NetworkListener {
 
     public GameOverScreen(PlateformerGame game, int localPlayerScore,
                           Map<Integer, Integer> remotePlayerScores, float timeElapsed) {
-        this(game, localPlayerScore, remotePlayerScores, timeElapsed, "TIMEOUT");
+        this(game, localPlayerScore, remotePlayerScores, Collections.emptyMap(), timeElapsed, "TIMEOUT");
     }
 
     public GameOverScreen(PlateformerGame game, int localPlayerScore,
                           Map<Integer, Integer> remotePlayerScores, float timeElapsed, String reason) {
+        this(game, localPlayerScore, remotePlayerScores, Collections.emptyMap(), timeElapsed, reason);
+    }
+
+    public GameOverScreen(PlateformerGame game, int localPlayerScore,
+                          Map<Integer, Integer> remotePlayerScores,
+                          Map<Integer, String> remotePlayerNames,
+                          float timeElapsed, String reason) {
         this.game = game;
         this.networkManager = NetworkManager.getInstance();
         this.networkManager.setNetworkListener(this);
@@ -99,16 +106,21 @@ public class GameOverScreen implements Screen, NetworkListener {
 
         Map<Integer, PlayerScore> playerScoresMap = new HashMap<>();
         int localId = networkManager.getLocalPlayerId();
-        playerScoresMap.put(localId, new PlayerScore(
-            localId,
-            networkManager.isHost() ? "Vous (Hote)" : "Vous",
-            localPlayerScore
-        ));
+        String localPseudo = networkManager.getLocalPlayerName();
+        String localLabel = (networkManager.isHost() && !networkManager.isSoloMode())
+            ? localPseudo + " (Hote)"
+            : localPseudo;
+        playerScoresMap.put(localId, new PlayerScore(localId, localLabel, localPlayerScore));
 
         for (Map.Entry<Integer, Integer> e : remotePlayerScores.entrySet()) {
-            playerScoresMap.put(e.getKey(), new PlayerScore(
-                e.getKey(), "Joueur " + e.getKey(), e.getValue()
-            ));
+            int pid = e.getKey();
+            String rName = (remotePlayerNames != null && remotePlayerNames.containsKey(pid))
+                ? remotePlayerNames.get(pid)
+                : networkManager.getPlayerName(pid);
+            if (pid == 1 && !networkManager.isSoloMode() && !rName.contains("(Hote)")) {
+                rName = rName + " (Hote)";
+            }
+            playerScoresMap.put(pid, new PlayerScore(pid, rName, e.getValue()));
         }
 
         rankedPlayers = new ArrayList<>(playerScoresMap.values());
@@ -117,6 +129,7 @@ public class GameOverScreen implements Screen, NetworkListener {
 
     private Texture roundRect(int w, int h, Color color) {
         Pixmap px = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+        px.setBlending(Pixmap.Blending.None);
         px.setColor(color);
         int r = Math.min(h / 2, 24);
         px.fillRectangle(r, 0, w - 2 * r, h);
@@ -126,6 +139,7 @@ public class GameOverScreen implements Screen, NetworkListener {
         px.fillCircle(r, h - r, r);
         px.fillCircle(w - r, h - r, r);
         Texture t = new Texture(px);
+        t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
         px.dispose();
         return t;
     }
@@ -174,7 +188,8 @@ public class GameOverScreen implements Screen, NetworkListener {
         menuStyle.over = new TextureRegionDrawable(new TextureRegion(btnMenuHovTex));
         menuStyle.down = new TextureRegionDrawable(new TextureRegion(btnMenuTex));
 
-        TextButton menuBtn = new TextButton("Retour au menu", menuStyle);
+        String backLabel = networkManager.isSoloMode() ? "Carte des mondes" : "Retour au menu";
+        TextButton menuBtn = new TextButton(backLabel, menuStyle);
         menuBtn.addListener(new ClickListener() {
             @Override public void clicked(InputEvent e, float x, float y) { returnToMenu(); }
         });
@@ -317,12 +332,15 @@ public class GameOverScreen implements Screen, NetworkListener {
     private void returnToMenu() {
         if (leaving) return;
         leaving = true;
+        final boolean wasSolo = networkManager.isSoloMode();
         networkManager.setNetworkListener(null);
-        if (networkManager.isConnected()) networkManager.disconnect();
+        if (networkManager.isConnected() || networkManager.isHost()) networkManager.disconnect();
         new Thread(() -> {
             try {
                 Thread.sleep(200);
-                Gdx.app.postRunnable(() -> game.setScreen(new TitleScreen(game)));
+                Gdx.app.postRunnable(() -> game.setScreen(
+                    wasSolo ? new WorldSelectScreen(game) : new TitleScreen(game)
+                ));
             } catch (InterruptedException ignored) {}
         }).start();
     }

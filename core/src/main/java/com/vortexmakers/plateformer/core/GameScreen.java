@@ -10,6 +10,7 @@ import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.math.Vector3;
 import com.vortexmakers.plateformer.entities.*;
 import com.vortexmakers.plateformer.levels.BiomeTheme;
 import com.vortexmakers.plateformer.network.NetworkManager;
@@ -51,8 +52,10 @@ public class GameScreen implements Screen, NetworkListener {
     private final Map<Integer, Integer> remotePlayerScores = new HashMap<>();
     private final Map<Integer, Integer> remotePlayerHp = new HashMap<>();
     private final Map<Integer, Integer> remotePlayerMaxHp = new HashMap<>();
+    private final Map<Integer, String> remotePlayerNames = new HashMap<>();
     private final Set<Integer> downedPlayers = new HashSet<>();
     private final Set<Integer> invincibleRemotePlayers = new HashSet<>();
+    private final Vector3 tmpProjectVec = new Vector3();
 
     // Entités du niveau
     private final Map<Integer, Platform> clientPlatforms = new HashMap<>();
@@ -63,6 +66,7 @@ public class GameScreen implements Screen, NetworkListener {
     private final Map<Integer, SpringPad> clientSprings = new HashMap<>();
     private final Map<Integer, CheckpointFlag> clientCheckpoints = new HashMap<>();
     private final Map<Integer, HeartPickup> clientHearts = new HashMap<>();
+    private final Map<Integer, GemPickup> clientGems = new HashMap<>();
 
     private FinishFlag finishFlag;
     private Set<Integer> playersWhoFinishedLevel = new HashSet<>();
@@ -72,6 +76,7 @@ public class GameScreen implements Screen, NetworkListener {
     private BiomeTheme biomeTheme = BiomeTheme.GRASS;
     private int levelWorldWidth = Constants.WORLD_WIDTH;
     private String levelDisplayName = "";
+    private float levelTargetTime = 75f;
 
     // Rendu & Parallaxe
     private final AssetManager assets;
@@ -96,6 +101,9 @@ public class GameScreen implements Screen, NetworkListener {
     private Texture hudTagPillTex;
     private Texture hudDividerTex;
     private Texture hudTimerBg;
+    private Texture hudLevelTitlePillTex;
+    private Texture hudGemPillTex;
+    private Texture overheadNamePillTex;
     private Texture rescueBubbleTex;
     private String localCharacterType = "beige";
 
@@ -128,6 +136,7 @@ public class GameScreen implements Screen, NetworkListener {
         }
 
         // Récupérer les métadonnées du niveau actif depuis NetworkManager
+        this.levelTargetTime = this.networkManager.getCurrentTargetTime();
         applyLevelMetadata(
             this.networkManager.getCurrentBiomeTheme(),
             this.networkManager.getCurrentWorldWidth(),
@@ -166,6 +175,9 @@ public class GameScreen implements Screen, NetworkListener {
     private void initFromNetworkCache() {
         GameStartMessage cachedStart = networkManager.getCachedGameStart();
         if (cachedStart != null) {
+            if (cachedStart.targetTime > 0f) {
+                this.levelTargetTime = cachedStart.targetTime;
+            }
             applyLevelMetadata(
                 BiomeTheme.fromName(cachedStart.biome),
                 cachedStart.worldWidth,
@@ -279,6 +291,9 @@ public class GameScreen implements Screen, NetworkListener {
         }
         for (HeartPickup hp : clientHearts.values()) {
             hp.update(delta);
+        }
+        for (GemPickup gp : clientGems.values()) {
+            gp.update(delta);
         }
 
         Iterator<Map.Entry<Integer, Enemy>> enemyIt = clientEnemies.entrySet().iterator();
@@ -441,6 +456,9 @@ public class GameScreen implements Screen, NetworkListener {
         }
         for (HeartPickup hp : clientHearts.values()) {
             hp.render(batch);
+        }
+        for (GemPickup gp : clientGems.values()) {
+            gp.render(batch);
         }
     }
 
@@ -715,7 +733,7 @@ public class GameScreen implements Screen, NetworkListener {
                 break;
         }
 
-        Texture card = createKawaiiCardTexture(306, 96, 26f, top, bot, border);
+        Texture card = createKawaiiCardTexture(336, 96, 26f, top, bot, border);
         hudCardsByTheme.put(key, card);
         return card;
     }
@@ -744,10 +762,10 @@ public class GameScreen implements Screen, NetworkListener {
             hudCoinIcon.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
         }
 
-        hudCardShadowTex = createRoundedRect(306, 96, new Color(0.14f, 0.08f, 0.24f, 0.24f));
+        hudCardShadowTex = createRoundedRect(336, 96, new Color(0.14f, 0.08f, 0.24f, 0.24f));
         hudAvatarMedallionTex = createCircleTexture(66, new Color(1f, 1f, 1f, 0.82f), new Color(1f, 1f, 1f, 0.98f));
         hudCoinCapsuleTex = createKawaiiCardTexture(
-            104, 34, 17f,
+            106, 34, 17f,
             new Color(0.28f, 0.19f, 0.45f, 1f),
             new Color(0.20f, 0.13f, 0.34f, 1f),
             new Color(0.45f, 0.34f, 0.68f, 1f)
@@ -755,12 +773,25 @@ public class GameScreen implements Screen, NetworkListener {
         hudTagPillTex = createRoundedRect(64, 22, Color.WHITE);
 
         Pixmap divPx = new Pixmap(4, 2, Pixmap.Format.RGBA8888);
-        divPx.setColor(new Color(0.24f, 0.14f, 0.38f, 0.13f));
+        divPx.setColor(new Color(0.24f, 0.14f, 0.38f, 0.16f));
         divPx.fill();
         hudDividerTex = new Texture(divPx);
         divPx.dispose();
 
         hudTimerBg = createRoundedRect(200, 60, Color.WHITE);
+        hudLevelTitlePillTex = createKawaiiCardTexture(
+            344, 28, 14f,
+            new Color(0.22f, 0.13f, 0.38f, 1f),
+            new Color(0.16f, 0.09f, 0.29f, 1f),
+            new Color(0.74f, 0.64f, 0.95f, 1f)
+        );
+        hudGemPillTex = createKawaiiCardTexture(
+            288, 36, 18f,
+            new Color(0.19f, 0.11f, 0.34f, 1f),
+            new Color(0.13f, 0.08f, 0.25f, 1f),
+            new Color(0.68f, 0.56f, 0.92f, 1f)
+        );
+        overheadNamePillTex = createRoundedRect(128, 22, new Color(0.14f, 0.08f, 0.25f, 0.78f));
         rescueBubbleTex = createCircleTexture(64, new Color(1f, 0.85f, 0.92f, 0.55f), Color.WHITE);
 
         hudPauseBtnBg = createRoundedRect(60, 60, Color.WHITE);
@@ -789,12 +820,12 @@ public class GameScreen implements Screen, NetworkListener {
     }
 
     private void renderPlayerHudCard(float x, float y, String charType, String playerName,
-                                     boolean showHostTag, int score, int hp, int maxHp, boolean isKo) {
-        final float panelW = 306f, panelH = 96f;
+                                     String roleTag, int score, int hp, int maxHp, boolean isKo) {
+        final float panelW = 336f, panelH = 96f;
         final float medallionSize = 66f, portraitSize = 54f;
 
         BitmapFont bodyFont = FontManager.getInstance().getBody();
-        BitmapFont smallFont = FontManager.getInstance().getSmall();
+        BitmapFont captionFont = FontManager.getInstance().getCaption();
 
         // 1. Ombre portée douce + Carte pastel aux couleurs du personnage
         if (hudCardShadowTex != null) {
@@ -820,32 +851,42 @@ public class GameScreen implements Screen, NetworkListener {
             batch.setColor(1f, 1f, 1f, 1f);
         }
 
-        // 3. Ligne supérieure : Nom du joueur + Pastille rôle / statut (HOTE ou KO)
+        // 3. Ligne supérieure : Pseudo complet (Fredoka-SemiBold 16pt) + Pastille rôle / statut
         float contentX = x + 88f;
-        smallFont.setColor(isKo ? new Color(0.52f, 0.11f, 0.20f, 1f) : new Color(0.22f, 0.13f, 0.35f, 1f));
-        glyphLayout.setText(smallFont, playerName);
-        smallFont.draw(batch, playerName, contentX, y + 81f);
+        String safeName = (playerName != null && !playerName.trim().isEmpty()) ? playerName.trim() : "Explorateur";
+        String badgeText = isKo ? "KO !" : roleTag;
 
-        String badgeText = isKo ? "KO !" : (showHostTag ? "HOTE" : null);
+        float pillW = 0f;
+        if (badgeText != null) {
+            glyphLayout.setText(captionFont, badgeText);
+            pillW = Math.max(50f, glyphLayout.width + 16f);
+        }
+
+        glyphLayout.setText(captionFont, safeName);
+        captionFont.setColor(isKo ? new Color(0.52f, 0.11f, 0.20f, 1f) : new Color(0.20f, 0.11f, 0.34f, 1f));
+        captionFont.draw(batch, safeName, contentX, y + 79f);
+
         if (badgeText != null && hudTagPillTex != null) {
-            Color badgeCol = isKo
-                ? new Color(0.92f, 0.28f, 0.42f, 0.96f)
-                : new Color(0.53f, 0.42f, 0.88f, 0.95f);
-            glyphLayout.setText(smallFont, playerName);
-            float nameW = glyphLayout.width;
+            Color badgeCol;
+            if (isKo) {
+                badgeCol = new Color(0.92f, 0.28f, 0.42f, 0.96f);
+            } else if ("SOLO".equals(badgeText)) {
+                badgeCol = new Color(0.32f, 0.72f, 0.62f, 0.94f);
+            } else {
+                badgeCol = new Color(0.53f, 0.42f, 0.88f, 0.95f);
+            }
 
-            glyphLayout.setText(smallFont, badgeText);
-            float pillW = Math.max(52f, glyphLayout.width + 20f);
-            float pillH = 23f;
-            float pillX = Math.min(x + panelW - pillW - 14f, contentX + nameW + 10f);
+            glyphLayout.setText(captionFont, badgeText);
+            float pillH = 22f;
+            float pillX = x + panelW - pillW - 14f;
             float pillY = y + 61f;
 
             batch.setColor(badgeCol);
             batch.draw(hudTagPillTex, pillX, pillY, pillW, pillH);
             batch.setColor(1f, 1f, 1f, 1f);
 
-            smallFont.setColor(Color.WHITE);
-            smallFont.draw(batch, badgeText,
+            captionFont.setColor(Color.WHITE);
+            captionFont.draw(batch, badgeText,
                 pillX + (pillW - glyphLayout.width) / 2f,
                 pillY + (pillH + glyphLayout.height) / 2f + 1f);
         }
@@ -880,7 +921,7 @@ public class GameScreen implements Screen, NetworkListener {
         }
 
         // 5. Ligne inférieure droite : Capsule sombre/prune dédiée aux pièces d'or
-        float capW = 104f, capH = 34f;
+        float capW = 106f, capH = 34f;
         float capX = x + panelW - capW - 12f;
         float capY = y + 11f;
         if (hudCoinCapsuleTex != null) {
@@ -906,17 +947,24 @@ public class GameScreen implements Screen, NetworkListener {
         final float W = Constants.SCREEN_WIDTH;
         final float H = Constants.SCREEN_HEIGHT;
         final float TOP = H - 10f;
-        final float panelW = 306f, panelH = 96f;
+        final float panelW = 336f, panelH = 96f;
 
         BitmapFont hudFont = FontManager.getInstance().getHUD();
         BitmapFont smallFont = FontManager.getInstance().getSmall();
+        BitmapFont captionFont = FontManager.getInstance().getCaption();
+
+        // 0. Pseudos flottants au-dessus des personnages (projetés en espace UI net)
+        renderOverheadPlayerNames(captionFont);
 
         // 1. Carte joueur local (haut gauche)
+        String localRoleTag = networkManager.isSoloMode()
+            ? "SOLO"
+            : (networkManager.isHost() ? "HOTE" : null);
         renderPlayerHudCard(
             15f, TOP - panelH,
             localCharacterType,
-            "Vous",
-            networkManager.isHost(),
+            networkManager.getLocalPlayerName(),
+            localRoleTag,
             localPlayerScore, localHp, localMaxHp, localDowned
         );
 
@@ -931,8 +979,8 @@ public class GameScreen implements Screen, NetworkListener {
             boolean rKo = downedPlayers.contains(pid);
             renderPlayerHudCard(
                 remoteX, remoteY, rChar,
-                "Joueur " + pid,
-                pid == 1,
+                resolveRemoteName(pid),
+                pid == 1 ? "HOTE" : null,
                 rScore, rHp, rMaxHp, rKo
             );
             remoteY -= (panelH + 10f);
@@ -958,24 +1006,42 @@ public class GameScreen implements Screen, NetworkListener {
         glyphLayout.setText(hudFont, timerText);
         hudFont.draw(batch, timerText, (W - glyphLayout.width) / 2f, TOP - 17f);
 
-        // Nom du niveau actif sous le timer
+        // Nom du niveau actif dans sa pastille prune contrastée sous le timer
         if (levelDisplayName != null && !levelDisplayName.isEmpty()) {
-            smallFont.setColor(1f, 0.98f, 0.85f, 0.95f);
-            glyphLayout.setText(smallFont, levelDisplayName);
-            smallFont.draw(batch, levelDisplayName, (W - glyphLayout.width) / 2f, TOP - 68f);
+            glyphLayout.setText(captionFont, levelDisplayName);
+            float titlePillW = Math.max(260f, Math.min(370f, glyphLayout.width + 36f));
+            float titlePillH = 28f;
+            float titlePillX = (W - titlePillW) / 2f;
+            float titlePillY = TOP - 94f;
+
+            if (hudLevelTitlePillTex != null) {
+                batch.setColor(0f, 0f, 0f, 0.22f);
+                batch.draw(hudLevelTitlePillTex, titlePillX + 2f, titlePillY - 2f, titlePillW, titlePillH);
+                batch.setColor(1f, 1f, 1f, 0.94f);
+                batch.draw(hudLevelTitlePillTex, titlePillX, titlePillY, titlePillW, titlePillH);
+                batch.setColor(1f, 1f, 1f, 1f);
+            }
+
+            captionFont.setColor(1f, 0.96f, 0.74f, 1f);
+            captionFont.draw(batch, levelDisplayName,
+                (W - glyphLayout.width) / 2f,
+                titlePillY + (titlePillH + glyphLayout.height) / 2f + 1f);
         }
+
+        // Capsule élargie des 3 Gemmes secrètes + Objectif Chrono 3e Étoile
+        renderHudObjectivesCapsule(W, TOP, captionFont);
 
         // Message d'alerte KO / Sauvetage coopératif
         if (localDowned) {
             String alert = "VOUS ETES KO ! Un coequipier doit toucher votre bulle !";
             smallFont.setColor(1f, 0.55f, 0.65f, 1f);
             glyphLayout.setText(smallFont, alert);
-            smallFont.draw(batch, alert, (W - glyphLayout.width) / 2f, TOP - 95f);
+            smallFont.draw(batch, alert, (W - glyphLayout.width) / 2f, TOP - 148f);
         } else if (!downedPlayers.isEmpty()) {
             String alert = "ALLIE KO ! Touchez sa bulle rose pour le sauver !";
             smallFont.setColor(1f, 0.92f, 0.45f, 1f);
             glyphLayout.setText(smallFont, alert);
-            smallFont.draw(batch, alert, (W - glyphLayout.width) / 2f, TOP - 95f);
+            smallFont.draw(batch, alert, (W - glyphLayout.width) / 2f, TOP - 148f);
         }
 
         // 4. Bouton Pause (à droite du timer)
@@ -998,6 +1064,136 @@ public class GameScreen implements Screen, NetworkListener {
         batch.end();
     }
 
+    private void renderHudObjectivesCapsule(float screenW, float topY, BitmapFont captionFont) {
+        float capW = 288f;
+        float capH = 36f;
+        float capX = (screenW - capW) / 2f;
+        float capY = topY - 136f;
+
+        if (hudGemPillTex != null) {
+            batch.setColor(0f, 0f, 0f, 0.22f);
+            batch.draw(hudGemPillTex, capX + 2f, capY - 2f, capW, capH);
+            batch.setColor(1f, 1f, 1f, 0.94f);
+            batch.draw(hudGemPillTex, capX, capY, capW, capH);
+            batch.setColor(1f, 1f, 1f, 1f);
+        }
+
+        // 3 emplacements de gemmes secrètes à gauche
+        int totalGemSlots = 3;
+        float gemSize = 22f;
+        float gemStartX = capX + 18f;
+        float gemY = capY + (capH - gemSize) / 2f;
+
+        for (int i = 0; i < totalGemSlots; i++) {
+            Texture gTex = assets.getGemTexture(i);
+            if (gTex == null) continue;
+            boolean found = isGemSlotCollected(i);
+            if (found) {
+                batch.setColor(1f, 1f, 1f, 1f);
+            } else {
+                batch.setColor(0.10f, 0.07f, 0.18f, 0.48f);
+            }
+            batch.draw(gTex, gemStartX + i * 28f, gemY, gemSize, gemSize);
+        }
+        batch.setColor(1f, 1f, 1f, 1f);
+
+        // Séparateur vertical subtil
+        if (hudPauseBar != null) {
+            batch.setColor(1f, 1f, 1f, 0.28f);
+            batch.draw(hudPauseBar, capX + 112f, capY + 8f, 2f, capH - 16f);
+            batch.setColor(1f, 1f, 1f, 1f);
+        }
+
+        // Objectif chrono 3e étoile à droite (largement contenu dans le cadre 288 px)
+        Texture starTex = assets.getStarTexture();
+        boolean onPace = (levelTargetTime <= 0f) || (gameTimer <= levelTargetTime);
+        float rightStartX = capX + 126f;
+        if (starTex != null) {
+            if (onPace) batch.setColor(1f, 1f, 1f, 1f);
+            else batch.setColor(0.45f, 0.42f, 0.52f, 0.65f);
+            batch.draw(starTex, rightStartX, capY + (capH - 20f) / 2f, 20f, 20f);
+            batch.setColor(1f, 1f, 1f, 1f);
+        }
+
+        String targetStr = formatTime(Math.max(0, (int) gameTimer)) + " / " + formatTime(Math.max(1, (int) levelTargetTime));
+        captionFont.setColor(onPace ? new Color(0.68f, 1.0f, 0.80f, 1f) : new Color(0.84f, 0.78f, 0.90f, 0.90f));
+        glyphLayout.setText(captionFont, targetStr);
+        captionFont.draw(batch, targetStr, rightStartX + 26f, capY + (capH + glyphLayout.height) / 2f + 1f);
+    }
+
+    private boolean isGemSlotCollected(int slotIndex) {
+        GemPickup direct = clientGems.get(slotIndex);
+        if (direct != null) {
+            return direct.isCollectedOrPopping();
+        }
+        return slotIndex < countCollectedGems();
+    }
+
+    private int countCollectedGems() {
+        int count = 0;
+        for (GemPickup gp : clientGems.values()) {
+            if (gp != null && gp.isCollectedOrPopping()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private String resolveRemoteName(int playerId) {
+        String cached = remotePlayerNames.get(playerId);
+        if (cached != null && !cached.trim().isEmpty()) {
+            return cached.trim();
+        }
+        return networkManager.getPlayerName(playerId);
+    }
+
+    private void renderOverheadPlayerNames(BitmapFont smallFont) {
+        if (localPlayer != null) {
+            float localOffsetY = localDowned ? 68f : 44f;
+            drawSingleOverheadName(localPlayer, networkManager.getLocalPlayerName(), localOffsetY, true, smallFont);
+        }
+        for (Map.Entry<Integer, Player> entry : remotePlayers.entrySet()) {
+            int pid = entry.getKey();
+            Player rp = entry.getValue();
+            if (rp == null) continue;
+            float offsetY = pausedPlayers.contains(pid) ? 80f : (downedPlayers.contains(pid) ? 68f : 44f);
+            drawSingleOverheadName(rp, resolveRemoteName(pid), offsetY, false, smallFont);
+        }
+    }
+
+    private void drawSingleOverheadName(Player p, String name, float worldOffsetY,
+                                        boolean isLocal, BitmapFont smallFont) {
+        if (name == null || name.trim().isEmpty()) return;
+        tmpProjectVec.set(p.getPosition().x + 20f, p.getPosition().y + worldOffsetY, 0f);
+        gameCamera.project(tmpProjectVec);
+
+        float scaleX = uiCamera.viewportWidth / (float) Math.max(1, Gdx.graphics.getWidth());
+        float scaleY = uiCamera.viewportHeight / (float) Math.max(1, Gdx.graphics.getHeight());
+        float uiX = tmpProjectVec.x * scaleX;
+        float uiY = tmpProjectVec.y * scaleY;
+
+        // Ne pas dessiner si hors écran ou sous les cartes HUD tout en haut
+        if (uiX < -80f || uiX > uiCamera.viewportWidth + 80f || uiY < 0f || uiY > uiCamera.viewportHeight - 105f) {
+            return;
+        }
+
+        glyphLayout.setText(smallFont, name);
+        float pillW = glyphLayout.width + 18f;
+        float pillH = 22f;
+        float px = uiX - pillW / 2f;
+        float py = uiY;
+
+        if (overheadNamePillTex != null) {
+            batch.setColor(1f, 1f, 1f, 1f);
+            batch.draw(overheadNamePillTex, px, py, pillW, pillH);
+        }
+
+        smallFont.setColor(isLocal
+            ? new Color(1.0f, 0.96f, 0.72f, 0.98f)
+            : new Color(0.95f, 0.97f, 1.0f, 0.98f));
+        smallFont.draw(batch, name, uiX - glyphLayout.width / 2f, py + (pillH + glyphLayout.height) / 2f + 1f);
+    }
+
     private String formatTime(int seconds) {
         int minutes = seconds / 60;
         int secs = seconds % 60;
@@ -1011,6 +1207,9 @@ public class GameScreen implements Screen, NetworkListener {
     private void createRemotePlayer(PlayerJoinMessage message) {
         String characterType = message.characterType != null ? message.characterType : "beige";
         playerCharacters.put(message.playerId, characterType);
+        if (message.playerName != null && !message.playerName.trim().isEmpty()) {
+            remotePlayerNames.put(message.playerId, message.playerName.trim());
+        }
         Player remotePlayer = new Player(message.startX, message.startY, characterType);
         remotePlayers.put(message.playerId, remotePlayer);
         remotePlayerScores.putIfAbsent(message.playerId, 0);
@@ -1062,6 +1261,7 @@ public class GameScreen implements Screen, NetworkListener {
             remotePlayerScores.remove(message.playerId);
             remotePlayerHp.remove(message.playerId);
             remotePlayerMaxHp.remove(message.playerId);
+            remotePlayerNames.remove(message.playerId);
             playersWhoFinishedLevel.remove(message.playerId);
         });
     }
@@ -1130,10 +1330,11 @@ public class GameScreen implements Screen, NetworkListener {
     private void leaveGame() {
         if (leaving) return;
         leaving = true;
+        boolean wasSolo = networkManager.isSoloMode();
         if (pauseMenu != null) pauseMenu.hide();
         networkManager.setNetworkListener(null);
-        if (networkManager.isConnected()) networkManager.disconnect();
-        game.setScreen(new TitleScreen(game));
+        if (networkManager.isConnected() || networkManager.isHost()) networkManager.disconnect();
+        game.setScreen(wasSolo ? new WorldSelectScreen(game) : new TitleScreen(game));
     }
 
     // ============================================================
@@ -1193,6 +1394,9 @@ public class GameScreen implements Screen, NetworkListener {
                     remotePlayerHp.put(pid, pd.hp);
                     remotePlayerMaxHp.put(pid, pd.maxHp);
                     remotePlayerScores.put(pid, pd.score);
+                    if (pd.playerName != null && !pd.playerName.trim().isEmpty()) {
+                        remotePlayerNames.put(pid, pd.playerName.trim());
+                    }
                     if (pd.isDowned) downedPlayers.add(pid);
                     else downedPlayers.remove(pid);
                     if (pd.isInvincible) invincibleRemotePlayers.add(pid);
@@ -1323,6 +1527,22 @@ public class GameScreen implements Screen, NetworkListener {
                     AudioManager.getInstance().playCoin();
                 }
             }
+
+            // Gemmes secrètes (3 par niveau)
+            if (message.gems != null) {
+                for (LevelObjectsStateMessage.GemData gd : message.gems) {
+                    GemPickup gp = clientGems.get(gd.id);
+                    if (gp == null) {
+                        gp = new GemPickup(gd.id, gd.x, gd.y);
+                        if (gd.collected) {
+                            gp.markCollected(true);
+                        }
+                        clientGems.put(gd.id, gp);
+                    } else if (gp.markCollected(gd.collected)) {
+                        AudioManager.getInstance().playCheckpoint();
+                    }
+                }
+            }
         });
     }
 
@@ -1381,11 +1601,16 @@ public class GameScreen implements Screen, NetworkListener {
 
             if (allPlayersFinished && !transitioningToWin && !transitioningToGameOver) {
                 transitioningToWin = true;
+                final int gemsFound = countCollectedGems();
+                final int totalGems = Math.max(3, clientGems.size());
+                final float finalElapsed = gameTimer > 0.01f ? gameTimer : networkManager.getServerGameTimer();
+                final Map<Integer, Integer> scoresCopy = new HashMap<>(remotePlayerScores);
+                final Map<Integer, String> namesCopy = new HashMap<>(remotePlayerNames);
                 new Thread(() -> {
                     try {
                         Thread.sleep(900);
                         Gdx.app.postRunnable(() -> game.setScreen(
-                            new LevelWinScreen(game, localPlayerScore, new HashMap<>(remotePlayerScores))
+                            new LevelWinScreen(game, localPlayerScore, scoresCopy, namesCopy, gemsFound, totalGems, finalElapsed)
                         ));
                     } catch (InterruptedException ignored) {}
                 }).start();
@@ -1400,12 +1625,14 @@ public class GameScreen implements Screen, NetworkListener {
             transitioningToGameOver = true;
             final String reason = message.reason;
             final float elapsed = message.elapsedTime;
+            final Map<Integer, Integer> scoresCopy = new HashMap<>(remotePlayerScores);
+            final Map<Integer, String> namesCopy = new HashMap<>(remotePlayerNames);
 
             new Thread(() -> {
                 try {
                     Thread.sleep(600);
                     Gdx.app.postRunnable(() -> game.setScreen(
-                        new GameOverScreen(game, localPlayerScore, new HashMap<>(remotePlayerScores), elapsed, reason)
+                        new GameOverScreen(game, localPlayerScore, scoresCopy, namesCopy, elapsed, reason)
                     ));
                 } catch (InterruptedException ignored) {}
             }).start();
@@ -1489,6 +1716,9 @@ public class GameScreen implements Screen, NetworkListener {
         if (hudTagPillTex != null) hudTagPillTex.dispose();
         if (hudDividerTex != null) hudDividerTex.dispose();
         if (hudTimerBg != null) hudTimerBg.dispose();
+        if (hudLevelTitlePillTex != null) hudLevelTitlePillTex.dispose();
+        if (hudGemPillTex != null) hudGemPillTex.dispose();
+        if (overheadNamePillTex != null) overheadNamePillTex.dispose();
         if (rescueBubbleTex != null) rescueBubbleTex.dispose();
         if (hudPauseBtnBg != null) hudPauseBtnBg.dispose();
         if (hudPauseBar != null) hudPauseBar.dispose();
@@ -1516,6 +1746,8 @@ public class GameScreen implements Screen, NetworkListener {
         clientCheckpoints.clear();
         for (HeartPickup hp : clientHearts.values()) hp.dispose();
         clientHearts.clear();
+        for (GemPickup gp : clientGems.values()) gp.dispose();
+        clientGems.clear();
 
         if (finishFlag != null) { finishFlag.dispose(); finishFlag = null; }
 

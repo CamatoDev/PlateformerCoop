@@ -6,15 +6,20 @@ import com.esotericsoftware.kryonet.Connection;
 import com.esotericsoftware.kryonet.Listener;
 import com.esotericsoftware.kryonet.Server;
 import com.vortexmakers.plateformer.entities.CheckpointFlag;
+import com.vortexmakers.plateformer.entities.Collectible;
+import com.vortexmakers.plateformer.entities.FinishFlag;
+import com.vortexmakers.plateformer.entities.GemPickup;
 import com.vortexmakers.plateformer.entities.HeartPickup;
 import com.vortexmakers.plateformer.entities.Spike;
 import com.vortexmakers.plateformer.entities.SpringPad;
 import com.vortexmakers.plateformer.levels.BiomeTheme;
 import com.vortexmakers.plateformer.levels.LevelDefinition;
 import com.vortexmakers.plateformer.levels.LevelManager;
+import com.vortexmakers.plateformer.levels.ProgressionManager;
 import com.vortexmakers.plateformer.network.listeners.NetworkListener;
 import com.vortexmakers.plateformer.network.messages.*;
 import com.vortexmakers.plateformer.utils.Constants;
+import com.vortexmakers.plateformer.utils.PlayerProfileManager;
 
 import java.io.IOException;
 import java.util.*;
@@ -39,17 +44,21 @@ public class NetworkManager {
 
     private boolean isHost = false;
     private boolean isConnected = false;
+    private boolean soloMode = false;
+    private int activeTcpPort = TCP_PORT;
+    private int activeUdpPort = UDP_PORT;
     private NetworkListener networkListener;
 
     private int localPlayerId = -1;
-    private String localPlayerName = "Player";
+    private String localPlayerName = "Explorateur";
     private String localPlayerCharacter = "beige";
 
     // NIVEAU ACTIF (SERVEUR & CLIENT)
     private String currentLevelId = "1-1";
-    private String currentLevelDisplayName = "Monde 1-1 : Plaines Emeraude";
+    private String currentLevelDisplayName = "Monde 1-1 : Sentier d'Emeraude";
     private BiomeTheme currentBiomeTheme = BiomeTheme.GRASS;
     private int currentWorldWidth = Constants.WORLD_WIDTH;
+    private float currentTargetTime = 75f;
     private float currentSpawnX = 60f;
     private float currentSpawnY = 110f;
 
@@ -63,6 +72,7 @@ public class NetworkManager {
     private final List<LevelObjectsStateMessage.SpringData> serverSprings = new ArrayList<>();
     private final List<LevelObjectsStateMessage.CheckpointData> serverCheckpoints = new ArrayList<>();
     private final List<LevelObjectsStateMessage.HeartData> serverHearts = new ArrayList<>();
+    private final List<LevelObjectsStateMessage.GemData> serverGems = new ArrayList<>();
 
     private float serverUpdateTimer = 0f;
     private int serverTickCounter = 0;
@@ -70,6 +80,7 @@ public class NetworkManager {
     private final Map<Integer, GameStateMessage.PlayerData> connectedPlayers = new HashMap<>();
     private final Map<Integer, Integer> lastReceivedSequence = new HashMap<>();
     private final Map<Integer, String> playerCharacters = new HashMap<>();
+    private final Map<Integer, String> playerNames = new HashMap<>();
     private final Map<Integer, Boolean> playerReadyStates = new HashMap<>();
 
     // Timer & Fin de manche
@@ -136,6 +147,52 @@ public class NetworkManager {
         return currentWorldWidth;
     }
 
+    public float getCurrentTargetTime() {
+        return currentTargetTime;
+    }
+
+    public float getServerGameTimer() {
+        return serverGameTimer;
+    }
+
+    public boolean isSoloMode() {
+        return soloMode;
+    }
+
+    public void setSoloMode(boolean solo) {
+        this.soloMode = solo;
+    }
+
+    public void setSelectedLevelId(String levelId) {
+        if (levelId != null && !levelId.isEmpty()) {
+            this.currentLevelId = levelId;
+            if (isHost && server != null && !serverTimerStarted) {
+                loadLevelOnServer(levelId);
+                sendLobbyStateToAll();
+            }
+        }
+    }
+
+    public String getLocalPlayerName() {
+        return localPlayerName;
+    }
+
+    public String getPlayerName(int playerId) {
+        if (playerId == localPlayerId) return localPlayerName;
+        return playerNames.getOrDefault(playerId, "Joueur " + playerId);
+    }
+
+    public void sendPlayerName(String name) {
+        String clean = PlayerProfileManager.sanitizePseudo(name);
+        this.localPlayerName = clean;
+        if (localPlayerId != -1) {
+            playerNames.put(localPlayerId, clean);
+        }
+        if (client != null && client.isConnected() && localPlayerId != -1) {
+            client.sendTCP(new PlayerNameMessage(localPlayerId, clean));
+        }
+    }
+
     public void sendReadyState(boolean isReady) {
         if (client != null && client.isConnected()) {
             PlayerReadyMessage msg = new PlayerReadyMessage(localPlayerId, isReady);
@@ -156,7 +213,7 @@ public class NetworkManager {
         playerReadyStates.put(message.playerId, message.isReady);
         sendLobbyStateToAll();
 
-        if (areAllPlayersReady()) {
+        if (areAllPlayersReady() && ProgressionManager.getInstance().isLevelUnlocked(currentLevelId)) {
             System.out.println("[SERVEUR] Tous les joueurs sont prêts ! Lancement du niveau " + currentLevelId);
             sendGameStartToAll();
         }
@@ -173,6 +230,7 @@ public class NetworkManager {
         this.currentBiomeTheme = def.getBiomeTheme();
         this.currentWorldWidth = def.worldWidth;
         this.serverTimeLimit = def.timeLimit;
+        this.currentTargetTime = def.targetTime;
         this.currentSpawnX = def.spawnX;
         this.currentSpawnY = def.spawnY;
         this.finishFlagX = def.finishFlagX;
@@ -224,6 +282,12 @@ public class NetworkManager {
         int heartId = 0;
         for (LevelDefinition.PointDef h : def.hearts) {
             serverHearts.add(new LevelObjectsStateMessage.HeartData(heartId++, h.x, h.y, false, -1));
+        }
+
+        serverGems.clear();
+        int gemId = 0;
+        for (LevelDefinition.PointDef g : def.gems) {
+            serverGems.add(new LevelObjectsStateMessage.GemData(gemId++, g.x, g.y, false, -1));
         }
 
         playersWhoFinished.clear();
@@ -307,12 +371,13 @@ public class NetworkManager {
             }
         }
 
-        // 3. Envoyer le signal GameStartMessage transportant levelId, nom, biome et worldWidth
+        // 3. Envoyer le signal GameStartMessage transportant levelId, nom, biome, worldWidth et targetTime
         GameStartMessage startMsg = new GameStartMessage(
             currentLevelId,
             currentLevelDisplayName,
             currentBiomeTheme.name(),
-            currentWorldWidth
+            currentWorldWidth,
+            currentTargetTime
         );
         server.sendToAllTCP(startMsg);
         System.out.println("[SERVEUR] GameStartMessage envoyé pour le niveau " + currentLevelId);
@@ -323,21 +388,40 @@ public class NetworkManager {
     // ============================================================
 
     public void startHost() {
-        System.out.println("Démarrage du serveur...");
+        startHost(LevelManager.getInstance().getFirstLevelId());
+    }
+
+    public void startHost(String initialLevelId) {
+        System.out.println("Démarrage du serveur (solo=" + soloMode + ", level=" + initialLevelId + ")...");
         if (server != null) {
             try { server.stop(); server.close(); } catch (Exception ignored) {}
             server = null;
         }
 
         isHost = true;
-        currentLevelId = LevelManager.getInstance().getFirstLevelId();
+        currentLevelId = (initialLevelId != null && !initialLevelId.isEmpty())
+            ? initialLevelId
+            : LevelManager.getInstance().getFirstLevelId();
 
         try {
             server = new Server(WRITE_BUFFER_SIZE, OBJECT_BUFFER_SIZE);
             registerClasses(server.getKryo());
 
             server.start();
-            server.bind(TCP_PORT, UDP_PORT);
+            activeTcpPort = TCP_PORT;
+            activeUdpPort = UDP_PORT;
+            try {
+                server.bind(activeTcpPort, activeUdpPort);
+            } catch (IOException bindErr) {
+                if (soloMode) {
+                    // Port de repli en mode Solo pour ne jamais échouer même si un autre serveur tourne en local
+                    activeTcpPort = TCP_PORT + 10;
+                    activeUdpPort = UDP_PORT + 10;
+                    server.bind(activeTcpPort, activeUdpPort);
+                } else {
+                    throw bindErr;
+                }
+            }
 
             server.addListener(new Listener() {
                 @Override
@@ -443,6 +527,17 @@ public class NetworkManager {
             if (serverTickCounter % 15 == 0) {
                 sendTimerStateToAll();
             }
+        } else if (!serverPlayers.isEmpty() && serverRoundEnded && !areAllPlayersDowned()) {
+            // Célébration de victoire (transition 0.9s) : décélération douce et atterrissage naturel au sol !
+            for (ServerPlayer sp : serverPlayers.values()) {
+                if (sp.isDowned) continue;
+                sp.currentInputX = 0f;
+                sp.currentJumpPressed = false;
+                sp.applyServerPhysics(dt);
+                checkServerPlatformCollisions(sp);
+            }
+            updateConnectedPlayersFromServer();
+            sendGameStateToAll();
         }
     }
 
@@ -567,10 +662,12 @@ public class NetworkManager {
 
     private void checkServerCollectibleCollisions(ServerPlayer sp) {
         boolean changed = false;
+        // Corps visuel réel de l'alien (le haut du casque dans le sprite 128x128 culmine à y + 29px)
+        Rectangle playerVisualBody = new Rectangle(sp.x + 6f, sp.y + 1f, 22f, 28f);
         for (CollectibleStateMessage.CollectibleData c : serverCollectibles) {
             if (!c.collected) {
-                Rectangle cb = new Rectangle(c.x, c.y, Constants.COLLECTIBLE_SIZE, Constants.COLLECTIBLE_SIZE);
-                if (sp.getBounds().overlaps(cb)) {
+                Rectangle cb = Collectible.computeHitbox(c.x, c.y);
+                if (playerVisualBody.overlaps(cb)) {
                     c.collected = true;
                     c.collectedByPlayerId = sp.playerId;
                     sp.score += 1;
@@ -629,6 +726,19 @@ public class NetworkManager {
                     h.collected = true;
                     h.collectedByPlayerId = sp.playerId;
                     sp.hp = Math.min(sp.maxHp, sp.hp + 1);
+                    dirty = true;
+                }
+            }
+        }
+
+        // 4. Gemmes secrètes (partagées pour l'étoile d'équipe + bonus +5 pts au ramasseur)
+        for (LevelObjectsStateMessage.GemData g : serverGems) {
+            if (!g.collected) {
+                Rectangle gb = new Rectangle(g.x, g.y, GemPickup.SIZE, GemPickup.SIZE);
+                if (pb.overlaps(gb)) {
+                    g.collected = true;
+                    g.collectedByPlayerId = sp.playerId;
+                    sp.score += 5;
                     dirty = true;
                 }
             }
@@ -802,7 +912,7 @@ public class NetworkManager {
 
     private void checkFinishFlagCollision(ServerPlayer sp) {
         if (sp.isDowned) return;
-        Rectangle flagBounds = new Rectangle(finishFlagX, finishFlagY, 64f, 64f);
+        Rectangle flagBounds = FinishFlag.computeHitbox(finishFlagX, finishFlagY);
 
         if (sp.getBounds().overlaps(flagBounds)) {
             if (!playersWhoFinished.contains(sp.playerId)) {
@@ -838,7 +948,7 @@ public class NetworkManager {
             pd.velocityX = sp.velocityX;
             pd.velocityY = sp.velocityY;
             pd.isGrounded = sp.isGrounded;
-            pd.playerName = "Player " + playerId;
+            pd.playerName = playerNames.getOrDefault(playerId, "Joueur " + playerId);
             pd.hp = sp.hp;
             pd.maxHp = sp.maxHp;
             pd.isDowned = sp.isDowned;
@@ -921,6 +1031,7 @@ public class NetworkManager {
         msg.springs.addAll(serverSprings);
         msg.checkpoints.addAll(serverCheckpoints);
         msg.hearts.addAll(serverHearts);
+        msg.gems.addAll(serverGems);
         return msg;
     }
 
@@ -1013,7 +1124,9 @@ public class NetworkManager {
             });
 
             client.start();
-            client.connect(5000, hostAddress, TCP_PORT, UDP_PORT);
+            int targetTcp = isHost ? activeTcpPort : TCP_PORT;
+            int targetUdp = isHost ? activeUdpPort : UDP_PORT;
+            client.connect(5000, hostAddress, targetTcp, targetUdp);
         } catch (IOException e) {
             System.err.println("Erreur connexion: " + e.getMessage());
             isConnected = false;
@@ -1068,8 +1181,10 @@ public class NetworkManager {
         kryo.register(LevelObjectsStateMessage.SpringData.class);
         kryo.register(LevelObjectsStateMessage.CheckpointData.class);
         kryo.register(LevelObjectsStateMessage.HeartData.class);
+        kryo.register(LevelObjectsStateMessage.GemData.class);
 
         kryo.register(GameOverMessage.class);
+        kryo.register(PlayerNameMessage.class);
     }
 
     private void sendLobbyStateToAll() {
@@ -1077,6 +1192,7 @@ public class NetworkManager {
 
         LobbyStateMessage lobbyState = new LobbyStateMessage();
         lobbyState.allPlayersReady = areAllPlayersReady();
+        lobbyState.selectedLevelId = currentLevelId;
 
         List<Integer> orderedIds = new ArrayList<>();
         for (Integer id : playerCharacters.keySet()) {
@@ -1086,11 +1202,12 @@ public class NetworkManager {
 
         for (Integer playerId : orderedIds) {
             String characterType = playerCharacters.get(playerId);
+            String pName = playerNames.getOrDefault(playerId, "Joueur " + playerId);
             boolean isHostPlayer = (playerId == 1);
             boolean isReady = playerReadyStates.getOrDefault(playerId, false);
 
             lobbyState.players.put(playerId, new LobbyStateMessage.LobbyPlayerData(
-                playerId, "Player " + playerId, characterType, isHostPlayer, isReady
+                playerId, pName, characterType, isHostPlayer, isReady
             ));
         }
 
@@ -1133,6 +1250,8 @@ public class NetworkManager {
             handlePlayerCharacter((PlayerCharacterMessage) object);
         } else if (object instanceof PlayerReadyMessage) {
             handlePlayerReady((PlayerReadyMessage) object);
+        } else if (object instanceof PlayerNameMessage) {
+            handlePlayerName((PlayerNameMessage) object);
         } else if (object instanceof PlayerPauseMessage) {
             if (server != null) server.sendToAllTCP(object);
         }
@@ -1140,12 +1259,16 @@ public class NetworkManager {
 
     private void handlePlayerJoin(Connection connection, PlayerJoinMessage message) {
         int newPlayerId = connection.getID();
+        String cleanName = PlayerProfileManager.sanitizePseudo(message.playerName);
         message.playerId = newPlayerId;
+        message.playerName = cleanName;
         message.startX = currentSpawnX;
         message.startY = currentSpawnY;
 
+        playerNames.put(newPlayerId, cleanName);
+
         GameStateMessage.PlayerData playerData = new GameStateMessage.PlayerData(
-            currentSpawnX, currentSpawnY, 0, 0, false, "Player " + newPlayerId
+            currentSpawnX, currentSpawnY, 0, 0, false, cleanName
         );
         connectedPlayers.put(newPlayerId, playerData);
 
@@ -1155,7 +1278,7 @@ public class NetworkManager {
 
         String characterType = message.characterType != null ? message.characterType : "beige";
         playerCharacters.put(newPlayerId, characterType);
-        playerReadyStates.put(newPlayerId, false);
+        playerReadyStates.put(newPlayerId, soloMode);
 
         connection.sendTCP(message);
 
@@ -1164,8 +1287,9 @@ public class NetworkManager {
         for (Map.Entry<Integer, GameStateMessage.PlayerData> entry : connectedPlayers.entrySet()) {
             if (entry.getKey() != newPlayerId) {
                 String existingChar = playerCharacters.getOrDefault(entry.getKey(), "beige");
+                String existingName = playerNames.getOrDefault(entry.getKey(), entry.getValue().playerName);
                 PlayerJoinMessage existingMsg = new PlayerJoinMessage(
-                    entry.getKey(), entry.getValue().playerName,
+                    entry.getKey(), existingName,
                     entry.getValue().x, entry.getValue().y, existingChar
                 );
                 connection.sendTCP(existingMsg);
@@ -1179,6 +1303,23 @@ public class NetworkManager {
         }
 
         sendInitialGameStateToPlayer(connection);
+        sendLobbyStateToAll();
+
+        // En mode Solo 1-clic, démarrer la manche immédiatement dès la connexion locale !
+        if (soloMode && isHost) {
+            sendGameStartToAll();
+        }
+    }
+
+    private void handlePlayerName(PlayerNameMessage message) {
+        String cleanName = PlayerProfileManager.sanitizePseudo(message.playerName);
+        playerNames.put(message.playerId, cleanName);
+        GameStateMessage.PlayerData pd = connectedPlayers.get(message.playerId);
+        if (pd != null) pd.playerName = cleanName;
+        message.playerName = cleanName;
+        if (server != null) {
+            server.sendToAllTCP(message);
+        }
         sendLobbyStateToAll();
     }
 
@@ -1229,6 +1370,7 @@ public class NetworkManager {
         lastReceivedSequence.remove(playerId);
         playerReadyStates.remove(playerId);
         playerCharacters.remove(playerId);
+        playerNames.remove(playerId);
         playersWhoFinished.remove(playerId);
 
         if (server != null) {
@@ -1257,8 +1399,12 @@ public class NetworkManager {
     private void handleClientMessage(Object object) {
         if (object instanceof PlayerJoinMessage) {
             PlayerJoinMessage message = (PlayerJoinMessage) object;
+            if (message.playerName != null && !message.playerName.isEmpty()) {
+                playerNames.put(message.playerId, message.playerName);
+            }
             if (localPlayerId == -1) {
                 localPlayerId = message.playerId;
+                playerNames.put(localPlayerId, localPlayerName);
                 if (networkListener != null) networkListener.onPlayerJoined(message);
                 return;
             }
@@ -1275,6 +1421,7 @@ public class NetworkManager {
             currentLevelDisplayName = start.levelDisplayName != null ? start.levelDisplayName : "";
             currentBiomeTheme = BiomeTheme.fromName(start.biome);
             currentWorldWidth = start.worldWidth > 0 ? start.worldWidth : Constants.WORLD_WIDTH;
+            currentTargetTime = start.targetTime > 0f ? start.targetTime : 75f;
             if (networkListener != null) networkListener.onGameStartReceived();
 
         } else if (object instanceof GameStateMessage) {
@@ -1330,10 +1477,19 @@ public class NetworkManager {
             playerCharacters.put(pcm.playerId, pcm.characterType);
             if (networkListener != null) networkListener.onPlayerCharacterChanged(pcm);
 
+        } else if (object instanceof PlayerNameMessage) {
+            PlayerNameMessage pnm = (PlayerNameMessage) object;
+            if (pnm.playerName != null) {
+                playerNames.put(pnm.playerId, pnm.playerName);
+            }
         } else if (object instanceof LobbyStateMessage) {
+            LobbyStateMessage lsm = (LobbyStateMessage) object;
+            if (lsm.selectedLevelId != null && !lsm.selectedLevelId.isEmpty()) {
+                this.currentLevelId = lsm.selectedLevelId;
+            }
             if (networkListener != null) {
-                networkListener.onLobbyStateReceived((LobbyStateMessage) object);
-                networkListener.onPlayerReadyStateReceived((LobbyStateMessage) object);
+                networkListener.onLobbyStateReceived(lsm);
+                networkListener.onPlayerReadyStateReceived(lsm);
             }
         }
     }
@@ -1347,7 +1503,7 @@ public class NetworkManager {
     }
 
     public void setLocalPlayerName(String name) {
-        this.localPlayerName = name;
+        this.localPlayerName = PlayerProfileManager.sanitizePseudo(name);
     }
 
     public int getLocalPlayerId() {
@@ -1396,12 +1552,14 @@ public class NetworkManager {
 
         isConnected = false;
         isHost = false;
+        soloMode = false;
         localPlayerId = -1;
 
         connectedPlayers.clear();
         serverPlayers.clear();
         playerReadyStates.clear();
         playerCharacters.clear();
+        playerNames.clear();
         lastReceivedSequence.clear();
         playersWhoFinished.clear();
         cachedRemotePlayerJoins.clear();

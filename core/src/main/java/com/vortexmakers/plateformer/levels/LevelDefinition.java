@@ -14,6 +14,7 @@ public class LevelDefinition {
     public String biome = "GRASS";
     public int worldWidth = 5000;
     public float timeLimit = 180f;
+    public float targetTime = 85f;
     public float spawnX = 60f;
     public float spawnY = 120f;
     public float finishFlagX = 4750f;
@@ -23,6 +24,7 @@ public class LevelDefinition {
     public ArrayList<MovingPlatformDef> movingPlatforms = new ArrayList<>();
     public ArrayList<PointDef> spikes = new ArrayList<>();
     public ArrayList<PointDef> coins = new ArrayList<>();
+    public ArrayList<PointDef> gems = new ArrayList<>();
     public ArrayList<PointDef> hearts = new ArrayList<>();
     public ArrayList<PointDef> springs = new ArrayList<>();
     public ArrayList<PointDef> checkpoints = new ArrayList<>();

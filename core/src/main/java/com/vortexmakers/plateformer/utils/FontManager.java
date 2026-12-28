@@ -19,11 +19,13 @@ public class FontManager {
     private BitmapFont fontButton;     // Police boutons (ex: 32pt)
     private BitmapFont fontBody;       // Police corps de texte (ex: 24pt)
     private BitmapFont fontSmall;      // Petite police (ex: 18pt)
+    private BitmapFont fontCaption;    // Police compacte haute lisibilité (Fredoka-SemiBold 16pt)
     private BitmapFont fontHUD;        // Police HUD en jeu (ex: 28pt)
 
     private boolean loaded = false;
 
     private static final String FONT_PATH = "Fonts/FredokaOne-Regular.ttf";
+    private static final String SEMIBOLD_FONT_PATH = "Fonts/Fredoka-SemiBold.ttf";
     private static final String FALLBACK_PATH = "Fonts/fallback.ttf"; // non utilisé pour l'instant
 
     // Caractères à inclure dans le bitmap généré (ASCII + accents français)
@@ -100,6 +102,21 @@ public class FontManager {
         param.size = 20;
         fontSmall = generator.generateFont(param);
 
+        // Caption compacte (Fredoka-SemiBold 16pt pour pseudos longs et badges)
+        if (Gdx.files.internal(SEMIBOLD_FONT_PATH).exists()) {
+            FreeTypeFontGenerator semiGen = new FreeTypeFontGenerator(Gdx.files.internal(SEMIBOLD_FONT_PATH));
+            FreeTypeFontParameter capParam = new FreeTypeFontParameter();
+            capParam.characters = CHARS;
+            capParam.size = 16;
+            fontCaption = semiGen.generateFont(capParam);
+            semiGen.dispose();
+        } else {
+            FreeTypeFontParameter capParam = new FreeTypeFontParameter();
+            capParam.characters = CHARS;
+            capParam.size = 15;
+            fontCaption = generator.generateFont(capParam);
+        }
+
         // HUD
         param = new FreeTypeFontParameter();
         param.characters = CHARS;
@@ -133,6 +150,9 @@ public class FontManager {
         fontSmall = new BitmapFont();
         fontSmall.getData().setScale(1.0f);
 
+        fontCaption = new BitmapFont();
+        fontCaption.getData().setScale(0.9f);
+
         fontHUD = new BitmapFont();
         fontHUD.getData().setScale(1.6f);
 
@@ -146,6 +166,7 @@ public class FontManager {
     public BitmapFont getButton()   { return fontButton; }
     public BitmapFont getBody()     { return fontBody; }
     public BitmapFont getSmall()    { return fontSmall; }
+    public BitmapFont getCaption()  { return fontCaption != null ? fontCaption : fontSmall; }
     public BitmapFont getHUD()      { return fontHUD; }
 
     /**
@@ -157,6 +178,7 @@ public class FontManager {
         if (fontButton != null)   { fontButton.dispose();   fontButton = null; }
         if (fontBody != null)     { fontBody.dispose();     fontBody = null; }
         if (fontSmall != null)    { fontSmall.dispose();    fontSmall = null; }
+        if (fontCaption != null)  { fontCaption.dispose();  fontCaption = null; }
         if (fontHUD != null)      { fontHUD.dispose();      fontHUD = null; }
         loaded = false;
         instance = null;

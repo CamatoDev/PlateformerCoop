@@ -7,12 +7,14 @@ import com.badlogic.gdx.scenes.scene2d.*;
 import com.badlogic.gdx.scenes.scene2d.ui.*;
 import com.badlogic.gdx.scenes.scene2d.utils.*;
 import com.badlogic.gdx.utils.viewport.FitViewport;
+import com.vortexmakers.plateformer.levels.ProgressionManager;
+import com.vortexmakers.plateformer.utils.AudioManager;
+import com.vortexmakers.plateformer.utils.BackgroundRenderer;
 import com.vortexmakers.plateformer.utils.FontManager;
 
 /**
- * TITLESCREEN - Écran d'accueil du jeu Kawaii Verse.
- * Affiche le titre multicolore, les boutons Jouer/Paramètres/Quitter.
- * Utilise FontManager pour des polices nettes (FreeType si disponible).
+ * TITLESCREEN - Écran d'accueil de Kawaii Verse.
+ * Propose l'accès direct au Mode Solo (Carte des Mondes), au Multijoueur LAN, aux Paramètres et à Quitter.
  */
 public class TitleScreen implements Screen {
 
@@ -21,30 +23,32 @@ public class TitleScreen implements Screen {
     private Stage stage;
     private GlyphLayout layout;
 
-    // Textures
     private Texture background;
-    private Texture btnPlayTex, btnPlayHoverTex, btnPlayDownTex;
+    private Texture starIconTex;
+    private Texture btnSoloTex, btnSoloHoverTex, btnSoloDownTex;
+    private Texture btnMultiTex, btnMultiHoverTex, btnMultiDownTex;
     private Texture btnSettingsTex, btnSettingsHoverTex;
     private Texture btnQuitTex, btnQuitHoverTex;
 
-    // Couleurs des lettres du titre (style référence : alternance rose/bleu/jaune)
     private static final Color[] TITLE_COLORS = {
-        new Color(1f, 0.55f, 0.7f, 1f),   // K - rose
-        new Color(0.55f, 0.8f, 1f, 1f),   // A - bleu
-        new Color(1f, 0.87f, 0.35f, 1f),  // W - jaune
-        new Color(1f, 0.55f, 0.7f, 1f),   // A - rose
-        new Color(0.55f, 0.8f, 1f, 1f),   // I - bleu
-        new Color(1f, 0.87f, 0.35f, 1f),  // I - jaune
+        new Color(1f, 0.55f, 0.7f, 1f),   // K
+        new Color(0.55f, 0.8f, 1f, 1f),   // A
+        new Color(1f, 0.87f, 0.35f, 1f),  // W
+        new Color(1f, 0.55f, 0.7f, 1f),   // A
+        new Color(0.55f, 0.8f, 1f, 1f),   // I
+        new Color(1f, 0.87f, 0.35f, 1f),  // I
         new Color(1f, 1f, 1f, 1f),        // espace
-        new Color(1f, 0.55f, 0.7f, 1f),   // V - rose
-        new Color(0.55f, 0.8f, 1f, 1f),   // E - bleu
-        new Color(1f, 0.87f, 0.35f, 1f),  // R - jaune
-        new Color(1f, 0.55f, 0.7f, 1f),   // S - rose
-        new Color(0.55f, 0.8f, 1f, 1f),   // E - bleu
+        new Color(1f, 0.55f, 0.7f, 1f),   // V
+        new Color(0.55f, 0.8f, 1f, 1f),   // E
+        new Color(1f, 0.87f, 0.35f, 1f),  // R
+        new Color(1f, 0.55f, 0.7f, 1f),   // S
+        new Color(0.55f, 0.8f, 1f, 1f),   // E
     };
 
     private static final int VW = 1080;
     private static final int VH = 720;
+    private static final int BTN_W = 370;
+    private static final int BTN_H = 66;
 
     public TitleScreen(PlateformerGame game) {
         this.game = game;
@@ -52,8 +56,9 @@ public class TitleScreen implements Screen {
 
     private Texture createRoundedRect(int w, int h, Color color) {
         Pixmap px = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+        px.setBlending(Pixmap.Blending.None);
         px.setColor(color);
-        int r = Math.min(h / 2, 28);
+        int r = Math.min(h / 2, 26);
         px.fillRectangle(r, 0, w - 2 * r, h);
         px.fillRectangle(0, r, w, h - 2 * r);
         px.fillCircle(r, r, r);
@@ -61,6 +66,7 @@ public class TitleScreen implements Screen {
         px.fillCircle(r, h - r, r);
         px.fillCircle(w - r, h - r, r);
         Texture t = new Texture(px);
+        t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
         px.dispose();
         return t;
     }
@@ -72,98 +78,86 @@ public class TitleScreen implements Screen {
         Gdx.input.setInputProcessor(stage);
         layout = new GlyphLayout();
 
-        // S'assurer que les polices sont chargées
         FontManager.getInstance().load();
-        com.vortexmakers.plateformer.utils.AudioManager.getInstance().playMenuMusic();
+        ProgressionManager.getInstance().load();
+        AudioManager.getInstance().playMenuMusic();
 
         background = new Texture(Gdx.files.internal("Backgrounds/background_color_hills.png"));
+        if (Gdx.files.internal("Tiles/star.png").exists()) {
+            starIconTex = new Texture(Gdx.files.internal("Tiles/star.png"));
+        }
 
-        // Textures boutons avec hover
-        btnPlayTex        = createRoundedRect(360, 78, new Color(1f, 0.71f, 0.78f, 1f));
-        btnPlayHoverTex   = createRoundedRect(360, 78, new Color(1f, 0.85f, 0.90f, 1f));
-        btnPlayDownTex    = createRoundedRect(360, 78, new Color(0.9f, 0.60f, 0.68f, 1f));
+        btnSoloTex      = createRoundedRect(BTN_W, BTN_H, new Color(0.46f, 0.86f, 0.58f, 1f));
+        btnSoloHoverTex = createRoundedRect(BTN_W, BTN_H, new Color(0.60f, 0.92f, 0.70f, 1f));
+        btnSoloDownTex  = createRoundedRect(BTN_W, BTN_H, new Color(0.38f, 0.76f, 0.49f, 1f));
 
-        btnSettingsTex      = createRoundedRect(360, 78, new Color(0.72f, 0.89f, 1f, 1f));
-        btnSettingsHoverTex = createRoundedRect(360, 78, new Color(0.85f, 0.95f, 1f, 1f));
+        btnMultiTex      = createRoundedRect(BTN_W, BTN_H, new Color(1f, 0.71f, 0.78f, 1f));
+        btnMultiHoverTex = createRoundedRect(BTN_W, BTN_H, new Color(1f, 0.84f, 0.90f, 1f));
+        btnMultiDownTex  = createRoundedRect(BTN_W, BTN_H, new Color(0.90f, 0.60f, 0.68f, 1f));
 
-        btnQuitTex      = createRoundedRect(360, 78, new Color(0.79f, 0.72f, 1f, 1f));
-        btnQuitHoverTex = createRoundedRect(360, 78, new Color(0.90f, 0.85f, 1f, 1f));
+        btnSettingsTex      = createRoundedRect(BTN_W, BTN_H, new Color(0.72f, 0.89f, 1f, 1f));
+        btnSettingsHoverTex = createRoundedRect(BTN_W, BTN_H, new Color(0.85f, 0.95f, 1f, 1f));
+
+        btnQuitTex      = createRoundedRect(BTN_W, BTN_H, new Color(0.79f, 0.72f, 1f, 1f));
+        btnQuitHoverTex = createRoundedRect(BTN_W, BTN_H, new Color(0.90f, 0.85f, 1f, 1f));
 
         BitmapFont btnFont = FontManager.getInstance().getButton();
 
-        // Style bouton Jouer (rose)
-        TextButton.TextButtonStyle playStyle = new TextButton.TextButtonStyle();
-        playStyle.font      = btnFont;
-        playStyle.fontColor = Color.WHITE;
-        playStyle.up   = new TextureRegionDrawable(new TextureRegion(btnPlayTex));
-        playStyle.over = new TextureRegionDrawable(new TextureRegion(btnPlayHoverTex));
-        playStyle.down = new TextureRegionDrawable(new TextureRegion(btnPlayDownTex));
-
-        // Style bouton Paramètres (bleu)
-        TextButton.TextButtonStyle settingsStyle = new TextButton.TextButtonStyle();
-        settingsStyle.font      = btnFont;
-        settingsStyle.fontColor = Color.WHITE;
-        settingsStyle.up   = new TextureRegionDrawable(new TextureRegion(btnSettingsTex));
-        settingsStyle.over = new TextureRegionDrawable(new TextureRegion(btnSettingsHoverTex));
-        settingsStyle.down = new TextureRegionDrawable(new TextureRegion(btnSettingsTex));
-
-        // Style bouton Quitter (violet)
-        TextButton.TextButtonStyle quitStyle = new TextButton.TextButtonStyle();
-        quitStyle.font      = btnFont;
-        quitStyle.fontColor = Color.WHITE;
-        quitStyle.up   = new TextureRegionDrawable(new TextureRegion(btnQuitTex));
-        quitStyle.over = new TextureRegionDrawable(new TextureRegion(btnQuitHoverTex));
-        quitStyle.down = new TextureRegionDrawable(new TextureRegion(btnQuitTex));
-
-        TextButton playBtn = new TextButton("Jouer", playStyle);
-        playBtn.addListener(new ClickListener() {
+        TextButton soloBtn = buildButton("Mode Solo", btnFont, btnSoloTex, btnSoloHoverTex, btnSoloDownTex);
+        soloBtn.addListener(new ClickListener() {
             @Override
             public void clicked(InputEvent e, float x, float y) {
-                com.vortexmakers.plateformer.utils.AudioManager.getInstance().playClick();
-                game.setScreen(new LobbyScreen(game));
-            }
-            @Override
-            public void enter(InputEvent e, float x, float y, int pointer, Actor fromActor) {
-                com.vortexmakers.plateformer.utils.AudioManager.getInstance().playRollover();
+                game.setScreen(new WorldSelectScreen(game));
             }
         });
 
-        TextButton settingsBtn = new TextButton("Parametres", settingsStyle);
+        TextButton multiBtn = buildButton("Multijoueur LAN", btnFont, btnMultiTex, btnMultiHoverTex, btnMultiDownTex);
+        multiBtn.addListener(new ClickListener() {
+            @Override
+            public void clicked(InputEvent e, float x, float y) {
+                game.setScreen(new LobbyScreen(game));
+            }
+        });
+
+        TextButton settingsBtn = buildButton("Parametres", btnFont, btnSettingsTex, btnSettingsHoverTex, btnSettingsTex);
         settingsBtn.addListener(new ClickListener() {
             @Override
             public void clicked(InputEvent e, float x, float y) {
-                com.vortexmakers.plateformer.utils.AudioManager.getInstance().playClick();
                 game.setScreen(new SettingsScreen(game));
-            }
-            @Override
-            public void enter(InputEvent e, float x, float y, int pointer, Actor fromActor) {
-                com.vortexmakers.plateformer.utils.AudioManager.getInstance().playRollover();
             }
         });
 
-        TextButton quitBtn = new TextButton("Quitter", quitStyle);
+        TextButton quitBtn = buildButton("Quitter", btnFont, btnQuitTex, btnQuitHoverTex, btnQuitTex);
         quitBtn.addListener(new ClickListener() {
             @Override
             public void clicked(InputEvent e, float x, float y) {
-                com.vortexmakers.plateformer.utils.AudioManager.getInstance().playClick();
                 Gdx.app.exit();
-            }
-            @Override
-            public void enter(InputEvent e, float x, float y, int pointer, Actor fromActor) {
-                com.vortexmakers.plateformer.utils.AudioManager.getInstance().playRollover();
             }
         });
 
-        // Table centrée — boutons dans la moitié inférieure de l'écran
         Table table = new Table();
         table.setFillParent(true);
-        table.bottom().padBottom(130);
-        table.add(playBtn).width(360).height(78).padBottom(20);
+        table.bottom().padBottom(68);
+        table.add(soloBtn).width(BTN_W).height(BTN_H).padBottom(14);
         table.row();
-        table.add(settingsBtn).width(360).height(78).padBottom(20);
+        table.add(multiBtn).width(BTN_W).height(BTN_H).padBottom(14);
         table.row();
-        table.add(quitBtn).width(360).height(78);
+        table.add(settingsBtn).width(BTN_W).height(BTN_H).padBottom(14);
+        table.row();
+        table.add(quitBtn).width(BTN_W).height(BTN_H);
         stage.addActor(table);
+    }
+
+    private TextButton buildButton(String label, BitmapFont font, Texture up, Texture over, Texture down) {
+        TextButton.TextButtonStyle st = new TextButton.TextButtonStyle();
+        st.font = font;
+        st.fontColor = Color.WHITE;
+        st.up = new TextureRegionDrawable(new TextureRegion(up));
+        st.over = new TextureRegionDrawable(new TextureRegion(over));
+        st.down = new TextureRegionDrawable(new TextureRegion(down));
+        TextButton btn = new TextButton(label, st);
+        AudioManager.attachUiSounds(btn);
+        return btn;
     }
 
     @Override
@@ -171,10 +165,8 @@ public class TitleScreen implements Screen {
         Gdx.gl.glClearColor(0.5f, 0.7f, 0.9f, 1);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
 
-        // --- Fond couvrant 100 % de la fenêtre (quelle que soit sa taille) ---
-        com.vortexmakers.plateformer.utils.BackgroundRenderer.draw(batch, background);
+        BackgroundRenderer.draw(batch, background);
 
-        // --- Contenu centré dans le repère 1080x720 ---
         stage.getViewport().apply();
         batch.setProjectionMatrix(stage.getViewport().getCamera().combined);
         batch.begin();
@@ -183,18 +175,22 @@ public class TitleScreen implements Screen {
         BitmapFont subtitleFont = FontManager.getInstance().getSubtitle();
         BitmapFont smallFont    = FontManager.getInstance().getSmall();
 
-        // --- Titre KAWAII VERSE lettre par lettre multicolore ---
-        drawMulticolorTitle(titleFont, "KAWAII VERSE", VH - 95);
+        drawMulticolorTitle(titleFont, "KAWAII VERSE", VH - 78);
 
-        // --- Sous-titre ---
-        String sub = "The Ultimate Cute Race !";
+        String sub = "The Ultimate Cute Adventure !";
         subtitleFont.setColor(new Color(0.25f, 0.20f, 0.35f, 1f));
         layout.setText(subtitleFont, sub);
-        subtitleFont.draw(batch, sub, (VW - layout.width) / 2f, VH - 175);
+        subtitleFont.draw(batch, sub, (VW - layout.width) / 2f, VH - 156);
 
-        // --- Version ---
-        smallFont.setColor(0.8f, 0.8f, 0.8f, 0.9f);
-        smallFont.draw(batch, "v1.0", VW - 70, 35);
+        int totalStars = ProgressionManager.getInstance().getTotalStars();
+        if (starIconTex != null) {
+            batch.draw(starIconTex, 20f, 14f, 28f, 28f);
+        }
+        smallFont.setColor(1f, 0.97f, 0.70f, 0.98f);
+        smallFont.draw(batch, totalStars + " Etoile" + (totalStars > 1 ? "s" : ""), 54f, 35f);
+
+        smallFont.setColor(0.9f, 0.95f, 1f, 0.92f);
+        smallFont.draw(batch, "v2.1", VW - 70, 35);
 
         batch.end();
 
@@ -202,12 +198,7 @@ public class TitleScreen implements Screen {
         stage.draw();
     }
 
-    /**
-     * Dessine chaque lettre du titre dans une couleur alternée (style référence kawaii).
-     * Chaque lettre a un contour noir épais grâce à FreeType (déjà dans la font).
-     */
     private void drawMulticolorTitle(BitmapFont font, String text, float y) {
-        // Mesurer la largeur totale pour centrer
         font.setColor(Color.WHITE);
         layout.setText(font, text);
         float totalWidth = layout.width;
@@ -218,16 +209,13 @@ public class TitleScreen implements Screen {
 
         for (int i = 0; i < text.length(); i++) {
             String letter = String.valueOf(text.charAt(i));
-
             if (letter.equals(" ")) {
-                // Mesurer un espace
                 layout.setText(font, " ");
                 curX += layout.width;
                 colorIndex++;
                 continue;
             }
 
-            // Couleur de cette lettre
             Color c = TITLE_COLORS[Math.min(colorIndex, TITLE_COLORS.length - 1)];
             font.setColor(c);
             layout.setText(font, letter);
@@ -252,13 +240,16 @@ public class TitleScreen implements Screen {
         if (batch != null) batch.dispose();
         if (stage != null) stage.dispose();
         if (background != null) background.dispose();
-        if (btnPlayTex != null) btnPlayTex.dispose();
-        if (btnPlayHoverTex != null) btnPlayHoverTex.dispose();
-        if (btnPlayDownTex != null) btnPlayDownTex.dispose();
+        if (starIconTex != null) starIconTex.dispose();
+        if (btnSoloTex != null) btnSoloTex.dispose();
+        if (btnSoloHoverTex != null) btnSoloHoverTex.dispose();
+        if (btnSoloDownTex != null) btnSoloDownTex.dispose();
+        if (btnMultiTex != null) btnMultiTex.dispose();
+        if (btnMultiHoverTex != null) btnMultiHoverTex.dispose();
+        if (btnMultiDownTex != null) btnMultiDownTex.dispose();
         if (btnSettingsTex != null) btnSettingsTex.dispose();
         if (btnSettingsHoverTex != null) btnSettingsHoverTex.dispose();
         if (btnQuitTex != null) btnQuitTex.dispose();
         if (btnQuitHoverTex != null) btnQuitHoverTex.dispose();
-        // Les polices sont gérées par FontManager, ne pas les dispose ici
     }
 }

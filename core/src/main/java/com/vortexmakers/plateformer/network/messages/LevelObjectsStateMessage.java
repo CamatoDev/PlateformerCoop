@@ -4,12 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * LEVELOBJECTSSTATEMESSAGE - Synchronise les ressorts, checkpoints intermédiaires et cœurs bonus.
+ * LEVELOBJECTSSTATEMESSAGE - Synchronise les ressorts, checkpoints, cœurs bonus et gemmes secrètes.
  */
 public class LevelObjectsStateMessage extends NetworkMessage {
     public List<SpringData> springs = new ArrayList<>();
     public List<CheckpointData> checkpoints = new ArrayList<>();
     public List<HeartData> hearts = new ArrayList<>();
+    public List<GemData> gems = new ArrayList<>();
 
     public LevelObjectsStateMessage() {}
 
@@ -54,6 +55,23 @@ public class LevelObjectsStateMessage extends NetworkMessage {
         public HeartData() {}
 
         public HeartData(int id, float x, float y, boolean collected, int collectedByPlayerId) {
+            this.id = id;
+            this.x = x;
+            this.y = y;
+            this.collected = collected;
+            this.collectedByPlayerId = collectedByPlayerId;
+        }
+    }
+
+    public static class GemData {
+        public int id;
+        public float x, y;
+        public boolean collected;
+        public int collectedByPlayerId;
+
+        public GemData() {}
+
+        public GemData(int id, float x, float y, boolean collected, int collectedByPlayerId) {
             this.id = id;
             this.x = x;
             this.y = y;

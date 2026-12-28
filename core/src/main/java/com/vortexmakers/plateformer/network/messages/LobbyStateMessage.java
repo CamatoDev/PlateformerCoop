@@ -13,9 +13,13 @@ public class LobbyStateMessage extends NetworkMessage {
     // Indique si la partie peut démarrer (tous prêts)
     public boolean allPlayersReady;
 
+    // Niveau actuellement sélectionné par l'hôte (synchronisé en direct dans le salon LAN)
+    public String selectedLevelId = "1-1";
+
     public LobbyStateMessage() {
         this.players = new HashMap<>();
         this.allPlayersReady = false;
+        this.selectedLevelId = "1-1";
     }
 
     /**

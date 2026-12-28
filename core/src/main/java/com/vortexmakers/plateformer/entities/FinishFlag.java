@@ -22,18 +22,25 @@ public class FinishFlag implements GameEntity {
     private float animationTimer = 0f;
     private static final float ANIMATION_SPEED = 0.3f; // Change toutes les 0.3s
 
-    // Taille du drapeau (128x128 pixels art → 64x64 monde)
-    private static final float FLAG_WIDTH = 64f;
-    private static final float FLAG_HEIGHT = 64f;
+    // Taille visuelle du drapeau (flag_green_a.png 64x64 -> 48x48 unités monde)
+    public static final float FLAG_WIDTH = 48f;
+    public static final float FLAG_HEIGHT = 48f;
 
     public FinishFlag(float x, float y) {
         this.position = new Vector2(x, y);
-        this.bounds = new Rectangle(x, y, FLAG_WIDTH, FLAG_HEIGHT);
+        this.bounds = computeHitbox(x, y);
 
         this.assets = AssetManager.getInstance();
         this.flagTextureA = assets.getFlagGreenA();
         this.flagTextureB = assets.getFlagGreenB();
         this.currentTexture = flagTextureA; // Commence avec A
+    }
+
+    /**
+     * Hitbox recentrée sur le mât et l'étoffe du drapeau pour éviter un déclenchement prématuré à distance.
+     */
+    public static Rectangle computeHitbox(float x, float y) {
+        return new Rectangle(x + 10f, y, 26f, 46f);
     }
 
     @Override
@@ -55,23 +62,8 @@ public class FinishFlag implements GameEntity {
 
     @Override
     public void render(SpriteBatch batch) {
-        // Échelle : 128 pixels art → 64 pixels monde
-        float scale = FLAG_WIDTH / 128f;
-
-        batch.draw(
-            currentTexture,
-            position.x,
-            position.y,
-            0, 0,                    // Origin
-            FLAG_WIDTH,
-            FLAG_HEIGHT,
-            scale,
-            scale,
-            0,                       // Rotation
-            0, 0,                    // Source X, Y
-            128, 128,                // Source width, height
-            false, false             // Flip X, Y
-        );
+        if (currentTexture == null) return;
+        batch.draw(currentTexture, position.x, position.y, FLAG_WIDTH, FLAG_HEIGHT);
     }
 
     @Override

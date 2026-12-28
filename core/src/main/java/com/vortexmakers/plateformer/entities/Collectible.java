@@ -26,7 +26,7 @@ public class Collectible implements GameEntity {
 
     public Collectible(float x, float y) {
         this.position = new Vector2(x, y);
-        this.bounds = new Rectangle(x, y, Constants.COLLECTIBLE_SIZE , Constants.COLLECTIBLE_SIZE );
+        this.bounds = computeHitbox(x, y);
 
         this.assets = AssetManager.getInstance();
         this.coinTexture = assets.getCoinTexture();
@@ -34,6 +34,14 @@ public class Collectible implements GameEntity {
         this.collected = false;   // Pas encore collecté
         this.animating = false;   // Pas en animation
         this.animationTimer = 0f; // Timer à zéro
+    }
+
+    /**
+     * Hitbox exacte alignée sur le disque doré visible de coin_gold.png (dessiné en 48x48 à partir de x, y).
+     * Les pixels opaques de coin_gold.png (64x64) occupent [13..50, 12..51], soit [10..38, 9..38] à l'échelle 48x48.
+     */
+    public static Rectangle computeHitbox(float x, float y) {
+        return new Rectangle(x + 14f, y + 13f, 20f, 21f);
     }
 
     @Override
