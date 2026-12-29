@@ -22,6 +22,8 @@ import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.vortexmakers.plateformer.levels.LevelDefinition;
 import com.vortexmakers.plateformer.levels.LevelManager;
 import com.vortexmakers.plateformer.levels.ProgressionManager;
+import com.vortexmakers.plateformer.network.LanDiscoveryManager;
+import com.vortexmakers.plateformer.network.LanDiscoveryManager.DiscoveredRoom;
 import com.vortexmakers.plateformer.network.NetworkManager;
 import com.vortexmakers.plateformer.network.listeners.NetworkListener;
 import com.vortexmakers.plateformer.network.messages.*;
@@ -83,6 +85,7 @@ public class LobbyScreen implements Screen, NetworkListener {
     private TextureRegionDrawable badgeLockedBg;
     private TextureRegionDrawable badgeComingBg;
     private TextureRegionDrawable playerRowBg;
+    private TextureRegionDrawable discoveredRowBg;
     private TextureRegionDrawable readyPillGreenBg;
     private TextureRegionDrawable readyPillOrangeBg;
     private TextButton.TextButtonStyle arrowBtnStyle;
@@ -90,6 +93,7 @@ public class LobbyScreen implements Screen, NetworkListener {
     private TextButton.TextButtonStyle hostLockedStyle;
     private TextButton.TextButtonStyle readyGreenStyle;
     private TextButton.TextButtonStyle readyRedStyle;
+    private TextButton.TextButtonStyle quickJoinBtnStyle;
 
     // États UI
     private String selectedCharacter = "beige";
@@ -115,6 +119,8 @@ public class LobbyScreen implements Screen, NetworkListener {
     private Table connectionView;
     private Table salonView;
     private Table playerListTable;
+    private Table discoveredRoomsTable;
+    private int lastDiscoveryRevision = -1;
 
     // États Réseau
     private final Map<Integer, LobbyStateMessage.LobbyPlayerData> lobbyPlayers = new LinkedHashMap<>();
@@ -297,6 +303,10 @@ public class LobbyScreen implements Screen, NetworkListener {
         buildUI();
         refreshHeroSelectionVisuals();
         selectWorldTab(selectedWorldId);
+
+        LanDiscoveryManager.getInstance().startClientScanning();
+        lastDiscoveryRevision = -1;
+        refreshDiscoveredRoomsList();
     }
 
     private void prepareSharedDrawables() {
@@ -335,8 +345,13 @@ public class LobbyScreen implements Screen, NetworkListener {
         badgeLockedBg   = drawable(makeRoundRect(230, 26, 13, new Color(0.82f, 0.40f, 0.48f, 1f)));
         badgeComingBg   = drawable(makeRoundRect(430, 34, 17, new Color(0.48f, 0.34f, 0.78f, 1f)));
         playerRowBg     = drawable(makeRoundRect(574, 42, 14, new Color(0.24f, 0.16f, 0.42f, 0.92f)));
+        discoveredRowBg = drawable(makeRoundRect(472, 36, 12, new Color(0.22f, 0.15f, 0.40f, 0.95f)));
         readyPillGreenBg  = drawable(makeRoundRect(88, 26, 13, new Color(0.34f, 0.80f, 0.45f, 1f)));
         readyPillOrangeBg = drawable(makeRoundRect(88, 26, 13, new Color(0.92f, 0.58f, 0.24f, 1f)));
+
+        BitmapFont captionFont = FontManager.getInstance().getCaption();
+        quickJoinBtnStyle = makeBtnStyle(captionFont, 98, 28, 12,
+            new Color(0.38f, 0.82f, 0.48f, 1f), new Color(0.50f, 0.90f, 0.60f, 1f));
 
         arrowBtnStyle = makeBtnStyle(smallFont, 44, 52, 16,
             new Color(0.56f, 0.49f, 0.84f, 1f), new Color(0.68f, 0.62f, 0.92f, 1f));
@@ -420,6 +435,7 @@ public class LobbyScreen implements Screen, NetworkListener {
             @Override
             public void clicked(InputEvent event, float x, float y) {
                 saveProfile();
+                LanDiscoveryManager.getInstance().stopClientScanning();
                 networkManager.setNetworkListener(null);
                 if (networkManager.isConnected() || networkManager.isHost()) {
                     networkManager.disconnect();
@@ -608,12 +624,12 @@ public class LobbyScreen implements Screen, NetworkListener {
         view.top();
 
         view.add(new Label("CONNEXION RESEAU LOCAL (LAN)",
-            new Label.LabelStyle(bodyFont, new Color(1f, 0.94f, 0.68f, 1f)))).colspan(3).padBottom(14).padTop(4);
+            new Label.LabelStyle(bodyFont, new Color(1f, 0.94f, 0.68f, 1f)))).colspan(3).padBottom(8).padTop(2);
         view.row();
 
         // Colonne Gauche : Héberger le niveau affiché
         Table hostBox = new Table();
-        hostBox.setBackground(drawable(makeRoundRect(360, 176, 22, new Color(0.28f, 0.20f, 0.46f, 0.85f))));
+        hostBox.setBackground(drawable(makeRoundRect(350, 194, 22, new Color(0.28f, 0.20f, 0.46f, 0.85f))));
         hostBox.pad(14);
 
         hostBox.add(new Label("Creer un nouveau salon :",
@@ -629,40 +645,70 @@ public class LobbyScreen implements Screen, NetworkListener {
             }
         });
         AudioManager.attachUiSounds(hostButton);
-        hostBox.add(hostButton).width(296).height(62).padBottom(10);
+        hostBox.add(hostButton).width(296).height(62).padBottom(12);
         hostBox.row();
 
-        hostBox.add(new Label("Vous choisirez les niveaux pour l'equipe",
+        hostBox.add(new Label("Visible automatiquement sur le Wi-Fi",
             new Label.LabelStyle(captionFont, new Color(0.75f, 0.72f, 0.90f, 0.92f))));
 
-        view.add(hostBox).size(360, 176);
+        view.add(hostBox).size(350, 194);
 
         // Séparateur central "OU"
         view.add(new Label("OU", new Label.LabelStyle(bodyFont, new Color(0.86f, 0.80f, 1f, 1f))))
-            .padLeft(20).padRight(20);
+            .padLeft(14).padRight(14);
 
-        // Colonne Droite : Saisir l'IP et Rejoindre l'hôte
+        // Colonne Droite : Auto-Découverte LAN 1-clic + Secours IP Manuelle
         Table joinBox = new Table();
-        joinBox.setBackground(drawable(makeRoundRect(486, 176, 22, new Color(0.28f, 0.20f, 0.46f, 0.85f))));
-        joinBox.pad(14);
+        joinBox.setBackground(drawable(makeRoundRect(514, 194, 22, new Color(0.28f, 0.20f, 0.46f, 0.85f))));
+        joinBox.top().pad(10, 14, 10, 14);
 
-        joinBox.add(new Label("Rejoindre le salon d'un ami (Adresse IP de l'hote) :",
-            new Label.LabelStyle(captionFont, new Color(0.88f, 0.84f, 1f, 1f)))).colspan(2).padBottom(12);
+        Table discHeader = new Table();
+        discHeader.add(new Label("Salons LAN detectes (rejoindre en 1 clic) :",
+            new Label.LabelStyle(captionFont, new Color(0.88f, 0.96f, 0.86f, 1f)))).left().expandX();
+        TextButton refreshBtn = makeButton("Actualiser", captionFont, 98, 26, 12,
+            new Color(0.50f, 0.44f, 0.78f, 1f), new Color(0.62f, 0.56f, 0.88f, 1f));
+        refreshBtn.addListener(new ClickListener() {
+            @Override
+            public void clicked(InputEvent event, float x, float y) {
+                LanDiscoveryManager.getInstance().sendImmediateProbe();
+            }
+        });
+        discHeader.add(refreshBtn).size(98, 26).right();
+        joinBox.add(discHeader).growX().padBottom(6);
         joinBox.row();
 
+        // Liste scrollable des salons auto-découverts
+        Table discListFrame = new Table();
+        discListFrame.setBackground(drawable(makeRoundRect(486, 92, 14, new Color(0.11f, 0.07f, 0.22f, 0.95f))));
+        discListFrame.top().pad(6, 6, 6, 6);
+
+        discoveredRoomsTable = new Table();
+        discoveredRoomsTable.top();
+        ScrollPane discScroll = new ScrollPane(discoveredRoomsTable);
+        discScroll.setFadeScrollBars(false);
+        discScroll.setScrollingDisabled(true, false);
+        discListFrame.add(discScroll).grow();
+
+        joinBox.add(discListFrame).size(486, 92).padBottom(8);
+        joinBox.row();
+
+        // Ligne compacte de secours : IP Manuelle + Rejoindre IP
+        Table manualIpRow = new Table();
+        manualIpRow.add(new Label("IP :", new Label.LabelStyle(captionFont, new Color(0.84f, 0.80f, 0.96f, 1f)))).padRight(8);
+
         TextField.TextFieldStyle ipTfStyle = new TextField.TextFieldStyle();
-        ipTfStyle.font = smallFont;
+        ipTfStyle.font = captionFont;
         ipTfStyle.fontColor = Color.WHITE;
-        ipTfStyle.background = drawable(makeRoundRect(204, 56, 18, new Color(0.11f, 0.07f, 0.22f, 0.98f)));
-        ipTfStyle.background.setLeftWidth(14f);
-        ipTfStyle.background.setRightWidth(12f);
+        ipTfStyle.background = drawable(makeRoundRect(236, 40, 14, new Color(0.11f, 0.07f, 0.22f, 0.98f)));
+        ipTfStyle.background.setLeftWidth(12f);
+        ipTfStyle.background.setRightWidth(10f);
         ipTfStyle.cursor = drawable(cursorTex);
-        ipTfStyle.selection = drawable(makeRoundRect(4, 24, 2, new Color(0.55f, 0.45f, 0.90f, 0.55f)));
+        ipTfStyle.selection = drawable(makeRoundRect(4, 20, 2, new Color(0.55f, 0.45f, 0.90f, 0.55f)));
 
         ipField = new TextField(lastIp, ipTfStyle);
-        joinBox.add(ipField).width(204).height(56).padRight(12).padBottom(10);
+        manualIpRow.add(ipField).width(236).height(40).padRight(10);
 
-        joinButton = makeButton("Rejoindre l'hote", smallFont, 232, 62, 24,
+        joinButton = makeButton("Rejoindre IP", captionFont, 198, 40, 16,
             new Color(1.00f, 0.64f, 0.75f, 1f), new Color(1.00f, 0.78f, 0.86f, 1f));
         joinButton.addListener(new ClickListener() {
             @Override
@@ -671,13 +717,10 @@ public class LobbyScreen implements Screen, NetworkListener {
                 joinGame();
             }
         });
-        joinBox.add(joinButton).width(232).height(62).padBottom(10);
-        joinBox.row();
+        manualIpRow.add(joinButton).width(198).height(40);
 
-        joinBox.add(new Label("L'adresse IP saisie est memorisee automatiquement",
-            new Label.LabelStyle(captionFont, new Color(0.75f, 0.72f, 0.90f, 0.92f)))).colspan(2);
-
-        view.add(joinBox).size(486, 176);
+        joinBox.add(manualIpRow).growX();
+        view.add(joinBox).size(514, 194);
 
         return view;
     }
@@ -1031,6 +1074,7 @@ public class LobbyScreen implements Screen, NetworkListener {
         }
 
         saveProfile();
+        LanDiscoveryManager.getInstance().stopClientScanning();
         setStatus("Demarrage du salon LAN sur le niveau " + def.id + "...");
         hostButton.setDisabled(true);
         joinButton.setDisabled(true);
@@ -1059,6 +1103,7 @@ public class LobbyScreen implements Screen, NetworkListener {
         }
         lastIp = ip;
         saveProfile();
+        LanDiscoveryManager.getInstance().stopClientScanning();
         setStatus("Connexion au salon " + ip + "...");
         hostButton.setDisabled(true);
         joinButton.setDisabled(true);
@@ -1068,6 +1113,61 @@ public class LobbyScreen implements Screen, NetworkListener {
         networkManager.setLocalCharacter(selectedCharacter);
         connectionCheckStarted = true;
         networkManager.connectToHost(ip);
+    }
+
+    private void joinDiscoveredRoom(DiscoveredRoom room) {
+        if (room == null || connectionCheckStarted) return;
+        lastIp = room.hostAddress;
+        if (ipField != null) ipField.setText(room.hostAddress);
+        saveProfile();
+        LanDiscoveryManager.getInstance().stopClientScanning();
+
+        setStatus("Connexion directe au salon de " + room.hostPseudo + " (" + room.hostAddress + ")...");
+        if (hostButton != null) hostButton.setDisabled(true);
+        if (joinButton != null) joinButton.setDisabled(true);
+
+        networkManager.setSoloMode(false);
+        networkManager.setLocalPlayerName(PlayerProfileManager.getInstance().getPseudo());
+        networkManager.setLocalCharacter(selectedCharacter);
+        connectionCheckStarted = true;
+        networkManager.connectToHost(room.hostAddress, room.tcpPort, room.udpPort);
+    }
+
+    private void refreshDiscoveredRoomsList() {
+        if (discoveredRoomsTable == null) return;
+        discoveredRoomsTable.clear();
+        BitmapFont captionFont = FontManager.getInstance().getCaption();
+
+        List<DiscoveredRoom> rooms = LanDiscoveryManager.getInstance().getDiscoveredRooms();
+        if (rooms.isEmpty()) {
+            Label empty = new Label("Recherche automatique de salons ouverts sur le reseau local...",
+                new Label.LabelStyle(captionFont, new Color(0.72f, 0.70f, 0.90f, 0.90f)));
+            discoveredRoomsTable.add(empty).pad(18);
+            return;
+        }
+
+        for (final DiscoveredRoom room : rooms) {
+            Table row = new Table();
+            row.setBackground(discoveredRowBg);
+            row.pad(3, 10, 3, 6);
+
+            String info = "Salon de " + room.hostPseudo + "  |  Niv. " + room.levelId
+                + " (" + room.playerCount + "/" + room.maxPlayers + ")";
+            row.add(new Label(info, new Label.LabelStyle(captionFont, Color.WHITE))).left().expandX();
+
+            TextButton qJoin = new TextButton("Rejoindre", quickJoinBtnStyle);
+            qJoin.addListener(new ClickListener() {
+                @Override
+                public void clicked(InputEvent event, float x, float y) {
+                    joinDiscoveredRoom(room);
+                }
+            });
+            AudioManager.attachUiSounds(qJoin);
+            row.add(qJoin).size(98, 28).right();
+
+            discoveredRoomsTable.add(row).size(472, 36).padBottom(4);
+            discoveredRoomsTable.row();
+        }
     }
 
     private void showSalonView() {
@@ -1111,6 +1211,9 @@ public class LobbyScreen implements Screen, NetworkListener {
         if (joinButton != null) joinButton.setDisabled(false);
         rebuildHorizontalLevelCard();
         refreshActionButtonsForLevelLock();
+        LanDiscoveryManager.getInstance().startClientScanning();
+        lastDiscoveryRevision = -1;
+        refreshDiscoveredRoomsList();
         setStatus("Vous avez quitte le salon.");
     }
 
@@ -1208,8 +1311,17 @@ public class LobbyScreen implements Screen, NetworkListener {
 
         if (gameStartSignalReceived && !gameScreenCreated) {
             gameScreenCreated = true;
+            LanDiscoveryManager.getInstance().stopClientScanning();
             game.setScreen(new GameScreen(game, networkManager, selectedCharacter));
             return;
+        }
+
+        if (!isConnectedToServer && !connectionCheckStarted) {
+            int rev = LanDiscoveryManager.getInstance().getRevision();
+            if (rev != lastDiscoveryRevision) {
+                lastDiscoveryRevision = rev;
+                refreshDiscoveredRoomsList();
+            }
         }
 
         if (connectionCheckStarted && networkManager.isConnected() && !isConnectedToServer) {
@@ -1304,6 +1416,9 @@ public class LobbyScreen implements Screen, NetworkListener {
             if (joinButton != null) joinButton.setDisabled(false);
             rebuildHorizontalLevelCard();
             refreshActionButtonsForLevelLock();
+            LanDiscoveryManager.getInstance().startClientScanning();
+            lastDiscoveryRevision = -1;
+            refreshDiscoveredRoomsList();
             setStatus("Deconnecte du salon.");
         });
     }
@@ -1316,6 +1431,9 @@ public class LobbyScreen implements Screen, NetworkListener {
             gameScreenCreated = false;
             if (joinButton != null) joinButton.setDisabled(false);
             refreshActionButtonsForLevelLock();
+            LanDiscoveryManager.getInstance().startClientScanning();
+            lastDiscoveryRevision = -1;
+            refreshDiscoveredRoomsList();
             setStatus("Echec de connexion : " + reason);
         });
     }
@@ -1335,10 +1453,13 @@ public class LobbyScreen implements Screen, NetworkListener {
 
     @Override public void pause() {}
     @Override public void resume() {}
-    @Override public void hide() {}
+    @Override public void hide() {
+        LanDiscoveryManager.getInstance().stopClientScanning();
+    }
 
     @Override
     public void dispose() {
+        LanDiscoveryManager.getInstance().stopClientScanning();
         if (batch != null) batch.dispose();
         if (stage != null) stage.dispose();
         for (Texture t : ownedTextures) {

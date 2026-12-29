@@ -26,9 +26,15 @@ public class ServerPlayer {
     public int worldWidth = Constants.WORLD_WIDTH;
     public int standingMovingPlatformId = -1;
 
-    // Inputs courants
+    // Inputs courants & Game Feel (Phase B : Coyote Time + Saut à hauteur variable)
+    public static final float COYOTE_TIME_DURATION = 0.12f;
+
     public float currentInputX = 0;
     public boolean currentJumpPressed = false;
+    public boolean currentJumpHeld = true;
+    public float coyoteTimer = 0f;
+    public boolean jumpCutApplied = false;
+    public boolean launchedBySpring = false;
 
     private final Rectangle bounds;
 
@@ -63,6 +69,10 @@ public class ServerPlayer {
         this.standingMovingPlatformId = -1;
         this.currentInputX = 0f;
         this.currentJumpPressed = false;
+        this.currentJumpHeld = false;
+        this.coyoteTimer = 0f;
+        this.jumpCutApplied = false;
+        this.launchedBySpring = false;
         this.jumpBufferFrames = 0;
         updateBounds();
     }
@@ -99,11 +109,19 @@ public class ServerPlayer {
             return;
         }
 
-        // Gravité
+        // Gravité & Coyote Time (tolérance après avoir quitté un rebord de plateforme)
+        boolean hadCoyoteGrace = (coyoteTimer > 0f);
         if (!isGrounded) {
+            coyoteTimer = Math.max(0f, coyoteTimer - delta);
             velocityY += Constants.GRAVITY * delta;
-        } else if (velocityY < 0f) {
-            velocityY = 0f;
+        } else {
+            coyoteTimer = COYOTE_TIME_DURATION;
+            hadCoyoteGrace = true;
+            launchedBySpring = false;
+            jumpCutApplied = false;
+            if (velocityY < 0f) {
+                velocityY = 0f;
+            }
         }
 
         // Mouvement horizontal
@@ -127,7 +145,7 @@ public class ServerPlayer {
             }
         }
 
-        // Buffer de saut
+        // Buffer de saut + Coyote Time
         if (currentJumpPressed) {
             jumpBufferFrames = JUMP_BUFFER_DURATION;
             currentJumpPressed = false;
@@ -135,11 +153,21 @@ public class ServerPlayer {
         if (jumpBufferFrames > 0) {
             jumpBufferFrames--;
         }
-        if (jumpBufferFrames > 0 && isGrounded) {
+        boolean canJumpNow = isGrounded || (hadCoyoteGrace && velocityY <= 20f);
+        if (jumpBufferFrames > 0 && canJumpNow) {
             velocityY = Constants.JUMP_FORCE;
             isGrounded = false;
+            coyoteTimer = 0f;
+            launchedBySpring = false;
+            jumpCutApplied = false;
             standingMovingPlatformId = -1;
             jumpBufferFrames = 0;
+        }
+
+        // Saut à hauteur variable : relâcher la touche tôt adoucit l'ascension (sans jamais couper un ressort !)
+        if (!isGrounded && velocityY > 135f && !launchedBySpring && !currentJumpHeld && !jumpCutApplied) {
+            velocityY *= 0.55f;
+            jumpCutApplied = true;
         }
 
         // Application du déplacement

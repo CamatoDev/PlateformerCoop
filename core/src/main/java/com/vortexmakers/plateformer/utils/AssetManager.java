@@ -80,6 +80,16 @@ public class AssetManager implements Disposable {
     private Texture backgroundClouds;
     private Texture backgroundTrees;
 
+    // Décorations visuelles non-collidantes (Phase B)
+    private Texture decorSignRight;
+    private Texture decorSignExit;
+    private Texture decorBush;
+    private Texture decorGrass;
+    private Texture decorRock;
+    private Texture decorCactus;
+    private Texture decorSnow;
+    private Texture decorMushroom;
+
     private boolean assetsLoaded = false;
 
     private AssetManager() {}
@@ -161,6 +171,16 @@ public class AssetManager implements Disposable {
             backgroundHills = loadNearest("Backgrounds/background_color_hills.png");
             backgroundClouds = loadNearest("Backgrounds/background_clouds.png");
             backgroundTrees = loadNearest("Backgrounds/background_color_trees.png");
+
+            // 9. Décorations visuelles légères sans collision (Phase B)
+            decorSignRight = loadNearest("Tiles/sign_right.png");
+            decorSignExit  = loadNearest("Tiles/sign_exit.png");
+            decorBush      = loadNearest("Tiles/bush.png");
+            decorGrass     = loadNearest("Tiles/grass.png");
+            decorRock      = loadNearest("Tiles/rock.png");
+            decorCactus    = loadNearest("Tiles/cactus.png");
+            decorSnow      = loadNearest("Tiles/snow.png");
+            decorMushroom  = loadNearest("Tiles/mushroom_red.png");
 
             assetsLoaded = true;
             System.out.println("Assets chargés avec succès (" + ownedTextures.size() + " textures) !");
@@ -271,6 +291,15 @@ public class AssetManager implements Disposable {
     public Texture getBackgroundHills() { checkAssetsLoaded(); return backgroundHills; }
     public Texture getBackgroundClouds() { checkAssetsLoaded(); return backgroundClouds; }
     public Texture getBackgroundTrees() { checkAssetsLoaded(); return backgroundTrees; }
+
+    public Texture getDecorSignRight() { checkAssetsLoaded(); return decorSignRight; }
+    public Texture getDecorSignExit()  { checkAssetsLoaded(); return decorSignExit; }
+    public Texture getDecorBush()      { checkAssetsLoaded(); return decorBush; }
+    public Texture getDecorGrass()     { checkAssetsLoaded(); return decorGrass; }
+    public Texture getDecorRock()      { checkAssetsLoaded(); return decorRock; }
+    public Texture getDecorCactus()    { checkAssetsLoaded(); return decorCactus; }
+    public Texture getDecorSnow()      { checkAssetsLoaded(); return decorSnow; }
+    public Texture getDecorMushroom()  { checkAssetsLoaded(); return decorMushroom; }
 
     private void checkAssetsLoaded() {
         if (!assetsLoaded) {

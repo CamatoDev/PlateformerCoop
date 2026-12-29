@@ -19,7 +19,10 @@ import com.vortexmakers.plateformer.network.messages.*;
 import com.vortexmakers.plateformer.utils.AssetManager;
 import com.vortexmakers.plateformer.utils.AudioManager;
 import com.vortexmakers.plateformer.utils.Constants;
+import com.vortexmakers.plateformer.utils.ControlsManager;
+import com.vortexmakers.plateformer.utils.ControlsManager.Action;
 import com.vortexmakers.plateformer.utils.FontManager;
+import com.vortexmakers.plateformer.utils.ParticleSystem;
 
 import java.util.*;
 
@@ -67,6 +70,9 @@ public class GameScreen implements Screen, NetworkListener {
     private final Map<Integer, CheckpointFlag> clientCheckpoints = new HashMap<>();
     private final Map<Integer, HeartPickup> clientHearts = new HashMap<>();
     private final Map<Integer, GemPickup> clientGems = new HashMap<>();
+    private final DecorationLayer decorationLayer = new DecorationLayer();
+    private ParticleSystem particleSystem;
+    private boolean decorationsDirty = true;
 
     private FinishFlag finishFlag;
     private Set<Integer> playersWhoFinishedLevel = new HashSet<>();
@@ -149,6 +155,7 @@ public class GameScreen implements Screen, NetworkListener {
         uiCamera.setToOrtho(false, Constants.SCREEN_WIDTH, Constants.SCREEN_HEIGHT);
 
         batch = new SpriteBatch();
+        particleSystem = new ParticleSystem();
         backgroundSky = assets.getBackgroundSky();
         backgroundClouds = assets.getBackgroundClouds();
 
@@ -170,6 +177,7 @@ public class GameScreen implements Screen, NetworkListener {
         for (MovingPlatform mp : clientMovingPlatforms.values()) {
             mp.setBiomeTheme(this.biomeTheme);
         }
+        decorationsDirty = true;
     }
 
     private void initFromNetworkCache() {
@@ -238,10 +246,23 @@ public class GameScreen implements Screen, NetworkListener {
         update(delta);
         updateCamera();
 
+        if (decorationsDirty) {
+            decorationLayer.rebuild(
+                biomeTheme,
+                clientPlatforms.values(),
+                clientSpikes.values(),
+                clientSprings.values(),
+                clientCheckpoints.values(),
+                finishFlag
+            );
+            decorationsDirty = false;
+        }
+
         batch.setProjectionMatrix(gameCamera.combined);
         batch.begin();
 
         renderBackground();
+        decorationLayer.render(batch);
         renderPlatforms();
         renderMovingPlatforms();
         renderInteractiveObjects();
@@ -254,6 +275,9 @@ public class GameScreen implements Screen, NetworkListener {
         }
 
         renderPlayers();
+        if (particleSystem != null) {
+            particleSystem.render(batch);
+        }
 
         batch.end();
 
@@ -295,6 +319,9 @@ public class GameScreen implements Screen, NetworkListener {
         for (GemPickup gp : clientGems.values()) {
             gp.update(delta);
         }
+        if (particleSystem != null) {
+            particleSystem.update(delta);
+        }
 
         Iterator<Map.Entry<Integer, Enemy>> enemyIt = clientEnemies.entrySet().iterator();
         while (enemyIt.hasNext()) {
@@ -320,13 +347,15 @@ public class GameScreen implements Screen, NetworkListener {
 
     private void sendNetworkUpdates(float delta) {
         boolean controlsBlocked = paused || localDowned;
+        ControlsManager cm = ControlsManager.getInstance();
 
-        if (!controlsBlocked && (Gdx.input.isKeyJustPressed(Input.Keys.SPACE)
-                || Gdx.input.isKeyJustPressed(Input.Keys.W)
-                || Gdx.input.isKeyJustPressed(Input.Keys.UP))) {
+        if (!controlsBlocked && cm.isActionJustPressed(Action.JUMP)) {
             jumpInputCaptured = true;
             if (localPlayer.isGrounded()) {
                 AudioManager.getInstance().playJump();
+                if (particleSystem != null) {
+                    particleSystem.spawnJumpDust(localPlayer.getPosition().x + 20f, localPlayer.getPosition().y);
+                }
             }
         }
 
@@ -335,10 +364,9 @@ public class GameScreen implements Screen, NetworkListener {
             networkUpdateTimer = 0f;
 
             if (networkManager.isConnected()) {
-                boolean leftPressed = !controlsBlocked
-                    && (Gdx.input.isKeyPressed(Input.Keys.LEFT) || Gdx.input.isKeyPressed(Input.Keys.A));
-                boolean rightPressed = !controlsBlocked
-                    && (Gdx.input.isKeyPressed(Input.Keys.RIGHT) || Gdx.input.isKeyPressed(Input.Keys.D));
+                boolean leftPressed = !controlsBlocked && cm.isActionPressed(Action.MOVE_LEFT);
+                boolean rightPressed = !controlsBlocked && cm.isActionPressed(Action.MOVE_RIGHT);
+                boolean jumpHeld = !controlsBlocked && cm.isActionPressed(Action.JUMP);
                 boolean jumpPressed = !controlsBlocked && jumpInputCaptured;
                 jumpInputCaptured = false;
 
@@ -346,14 +374,12 @@ public class GameScreen implements Screen, NetworkListener {
                 globalInputSequence = (globalInputSequence + 1) % Constants.MAX_SEQUENCE;
                 if (globalInputSequence <= 0) globalInputSequence = 1;
 
-                networkManager.sendPlayerInput(leftPressed, rightPressed, jumpPressed, currentSequence);
+                networkManager.sendPlayerInput(leftPressed, rightPressed, jumpPressed, jumpHeld, currentSequence);
             }
         }
 
-        boolean movingHorizontally = !controlsBlocked && (Gdx.input.isKeyPressed(Input.Keys.LEFT)
-            || Gdx.input.isKeyPressed(Input.Keys.A)
-            || Gdx.input.isKeyPressed(Input.Keys.RIGHT)
-            || Gdx.input.isKeyPressed(Input.Keys.D));
+        boolean movingHorizontally = !controlsBlocked
+            && (cm.isActionPressed(Action.MOVE_LEFT) || cm.isActionPressed(Action.MOVE_RIGHT));
 
         if (localPlayer.isGrounded() && movingHorizontally) {
             AudioManager.getInstance().playWalking(delta);
@@ -1310,8 +1336,7 @@ public class GameScreen implements Screen, NetworkListener {
             return;
         }
 
-        boolean key = Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)
-                   || Gdx.input.isKeyJustPressed(Input.Keys.P);
+        boolean key = ControlsManager.getInstance().isActionJustPressed(Action.PAUSE);
         if (key) {
             if (paused) {
                 if (pauseMenu == null || !pauseMenu.handleBack()) setPaused(false);
@@ -1377,6 +1402,9 @@ public class GameScreen implements Screen, NetworkListener {
 
                     if (justLanded) {
                         AudioManager.getInstance().playLand();
+                        if (particleSystem != null) {
+                            particleSystem.spawnLandingDust(pd.x + 20f, pd.y);
+                        }
                     }
                     wasGrounded = pd.isGrounded;
                 } else {
@@ -1417,6 +1445,7 @@ public class GameScreen implements Screen, NetworkListener {
                 Platform platform = new Platform(pd.x, pd.y, pd.width, pd.height, pd.type, biomeTheme);
                 clientPlatforms.put(i, platform);
             }
+            decorationsDirty = true;
             gameReady = true;
         });
     }
@@ -1448,6 +1477,9 @@ public class GameScreen implements Screen, NetworkListener {
                 if (collectible != null && cd.collected) {
                     if (!collectible.isFullyCollected() && !collectible.isCollecting()) {
                         collectible.collect();
+                        if (particleSystem != null) {
+                            particleSystem.spawnCoinSparkles(cd.x + 24f, cd.y + 24f);
+                        }
                         if (cd.collectedByPlayerId == localPlayerId) {
                             AudioManager.getInstance().playCoin();
                         }
@@ -1466,6 +1498,7 @@ public class GameScreen implements Screen, NetworkListener {
                 SpikeStateMessage.SpikeData sd = message.spikes.get(i);
                 clientSpikes.put(i, new Spike(sd.x, sd.y));
             }
+            decorationsDirty = true;
         });
     }
 
@@ -1485,6 +1518,9 @@ public class GameScreen implements Screen, NetworkListener {
                     enemy.applyServerState(ed.x, ed.y, ed.velocityX, ed.alive);
                     if (wasAlive && !ed.alive) {
                         AudioManager.getInstance().playEnemyHit();
+                        if (particleSystem != null) {
+                            particleSystem.spawnSlimePop(ed.x + 16f, ed.y + 12f);
+                        }
                     }
                 }
             }
@@ -1501,8 +1537,12 @@ public class GameScreen implements Screen, NetworkListener {
                     sp = new SpringPad(sd.id, sd.x, sd.y);
                     sp.syncTriggerCount(sd.triggerCount);
                     clientSprings.put(sd.id, sp);
+                    decorationsDirty = true;
                 } else if (sp.syncTriggerCount(sd.triggerCount)) {
                     AudioManager.getInstance().playJump();
+                    if (particleSystem != null) {
+                        particleSystem.spawnSpringBurst(sd.x + 16f, sd.y);
+                    }
                 }
             }
 
@@ -1513,8 +1553,12 @@ public class GameScreen implements Screen, NetworkListener {
                     cp = new CheckpointFlag(cpd.id, cpd.x, cpd.y);
                     cp.setActivated(cpd.activated);
                     clientCheckpoints.put(cpd.id, cp);
+                    decorationsDirty = true;
                 } else if (cp.setActivated(cpd.activated)) {
                     AudioManager.getInstance().playCheckpoint();
+                    if (particleSystem != null) {
+                        particleSystem.spawnGemSparkles(cpd.x + 18f, cpd.y + 28f, 0);
+                    }
                 }
             }
 
@@ -1525,6 +1569,9 @@ public class GameScreen implements Screen, NetworkListener {
                     clientHearts.put(hd.id, new HeartPickup(hd.id, hd.x, hd.y));
                 } else if (hp != null && hp.markCollected(hd.collected)) {
                     AudioManager.getInstance().playCoin();
+                    if (particleSystem != null) {
+                        particleSystem.spawnHeartSparkles(hd.x + 14f, hd.y + 14f);
+                    }
                 }
             }
 
@@ -1540,6 +1587,9 @@ public class GameScreen implements Screen, NetworkListener {
                         clientGems.put(gd.id, gp);
                     } else if (gp.markCollected(gd.collected)) {
                         AudioManager.getInstance().playCheckpoint();
+                        if (particleSystem != null) {
+                            particleSystem.spawnGemSparkles(gd.x + 15f, gd.y + 15f, gd.id);
+                        }
                     }
                 }
             }
@@ -1560,6 +1610,9 @@ public class GameScreen implements Screen, NetworkListener {
                 }
                 if (message.revived) {
                     AudioManager.getInstance().playCheckpoint();
+                    if (particleSystem != null) {
+                        particleSystem.spawnHeartSparkles(localPlayer.getPosition().x + 20f, localPlayer.getPosition().y + 20f);
+                    }
                 } else {
                     AudioManager.getInstance().playFall();
                 }
@@ -1586,9 +1639,11 @@ public class GameScreen implements Screen, NetworkListener {
         Gdx.app.postRunnable(() -> {
             if (finishFlag == null) {
                 finishFlag = new FinishFlag(message.flagX, message.flagY);
+                decorationsDirty = true;
             } else {
                 finishFlag.getPosition().set(message.flagX, message.flagY);
                 finishFlag.getBounds().setPosition(message.flagX, message.flagY);
+                decorationsDirty = true;
             }
 
             if (message.playersWhoFinished != null
@@ -1724,6 +1779,8 @@ public class GameScreen implements Screen, NetworkListener {
         if (hudPauseBar != null) hudPauseBar.dispose();
         if (pauseBubbleBg != null) pauseBubbleBg.dispose();
         if (pauseMenu != null) { pauseMenu.dispose(); pauseMenu = null; }
+        if (particleSystem != null) { particleSystem.dispose(); particleSystem = null; }
+        decorationLayer.clear();
         if (batch != null) { batch.dispose(); batch = null; }
 
         if (localPlayer != null) { localPlayer.dispose(); localPlayer = null; }

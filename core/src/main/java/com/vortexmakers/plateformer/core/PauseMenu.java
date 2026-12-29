@@ -22,6 +22,7 @@ import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.viewport.ExtendViewport;
 import com.vortexmakers.plateformer.utils.AudioManager;
+import com.vortexmakers.plateformer.utils.ControlsManager;
 import com.vortexmakers.plateformer.utils.FontManager;
 
 /**
@@ -60,6 +61,7 @@ public class PauseMenu {
 
     private Slider musicSlider, sfxSlider;
     private Label musicValue, sfxValue;
+    private Label controlsLine1Label, controlsLine2Label;
     private TextButton fullscreenBtn;
     private boolean syncing = false;
 
@@ -74,6 +76,7 @@ public class PauseMenu {
     // ============================================================
     private Texture roundRect(int w, int h, int r, Color c) {
         Pixmap px = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+        px.setBlending(Pixmap.Blending.None);
         px.setColor(c);
         r = Math.min(r, Math.min(w, h) / 2);
         px.fillRectangle(r, 0, w - 2 * r, h);
@@ -206,14 +209,15 @@ public class PauseMenu {
         panel.add(fullscreenBtn).width(150).height(40).left().colspan(2).padBottom(12);
         panel.row();
 
-        // Rappel des controles
-        panel.add(new Label("Contrôles", hintStyle)).colspan(3).padTop(6).padBottom(2);
+        // Rappel dynamique des contrôles (synchronisé avec ControlsManager)
+        ControlsManager cm = ControlsManager.getInstance();
+        panel.add(new Label("Controles actifs", hintStyle)).colspan(3).padTop(6).padBottom(2);
         panel.row();
-        panel.add(new Label("Déplacement : flèches ou A / D", smallStyle)).colspan(3);
+        controlsLine1Label = new Label(cm.getControlsSummaryMovement(), smallStyle);
+        panel.add(controlsLine1Label).colspan(3);
         panel.row();
-        panel.add(new Label("Saut : Espace, W ou flèche haut", smallStyle)).colspan(3);
-        panel.row();
-        panel.add(new Label("Pause : Échap ou P", smallStyle)).colspan(3).padBottom(6);
+        controlsLine2Label = new Label(cm.getControlsSummaryActions(), smallStyle);
+        panel.add(controlsLine2Label).colspan(3).padBottom(6);
         panel.row();
 
         // Boutons
@@ -295,6 +299,9 @@ public class PauseMenu {
         musicValue.setText(Math.round(audio.getMusicVolume() * 100) + "%");
         sfxValue.setText(Math.round(audio.getSfxVolume() * 100) + "%");
         fullscreenBtn.setText(Gdx.graphics.isFullscreen() ? "OUI" : "NON");
+        ControlsManager cm = ControlsManager.getInstance();
+        if (controlsLine1Label != null) controlsLine1Label.setText(cm.getControlsSummaryMovement());
+        if (controlsLine2Label != null) controlsLine2Label.setText(cm.getControlsSummaryActions());
     }
 
     // ============================================================

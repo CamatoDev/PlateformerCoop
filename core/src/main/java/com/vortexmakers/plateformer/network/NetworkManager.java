@@ -413,14 +413,10 @@ public class NetworkManager {
             try {
                 server.bind(activeTcpPort, activeUdpPort);
             } catch (IOException bindErr) {
-                if (soloMode) {
-                    // Port de repli en mode Solo pour ne jamais échouer même si un autre serveur tourne en local
-                    activeTcpPort = TCP_PORT + 10;
-                    activeUdpPort = UDP_PORT + 10;
-                    server.bind(activeTcpPort, activeUdpPort);
-                } else {
-                    throw bindErr;
-                }
+                // Repli automatique de port si un autre serveur local occupe déjà le port par défaut
+                activeTcpPort = TCP_PORT + 10;
+                activeUdpPort = UDP_PORT + 10;
+                server.bind(activeTcpPort, activeUdpPort);
             }
 
             server.addListener(new Listener() {
@@ -442,7 +438,46 @@ public class NetworkManager {
             });
 
             loadLevelOnServer(currentLevelId);
-            System.out.println("Serveur autoritaire démarré sur le port " + TCP_PORT);
+
+            // Démarrer la balise d'auto-découverte LAN 1-clic uniquement pour les salons Multijoueur LAN
+            if (!soloMode) {
+                LanDiscoveryManager.getInstance().startHostResponder(new LanDiscoveryManager.HostInfoProvider() {
+                    @Override
+                    public boolean isLobbyOpenForDiscovery() {
+                        return isHost && server != null && !soloMode && !serverTimerStarted;
+                    }
+                    @Override
+                    public String getHostPseudo() {
+                        return localPlayerName;
+                    }
+                    @Override
+                    public String getLevelId() {
+                        return currentLevelId;
+                    }
+                    @Override
+                    public String getLevelDisplayName() {
+                        return currentLevelDisplayName;
+                    }
+                    @Override
+                    public int getConnectedPlayerCount() {
+                        return Math.max(1, connectedPlayers.size());
+                    }
+                    @Override
+                    public int getMaxPlayers() {
+                        return 4;
+                    }
+                    @Override
+                    public int getTcpPort() {
+                        return activeTcpPort;
+                    }
+                    @Override
+                    public int getUdpPort() {
+                        return activeUdpPort;
+                    }
+                });
+            }
+
+            System.out.println("Serveur autoritaire démarré sur le port " + activeTcpPort);
         } catch (IOException e) {
             System.err.println("Erreur démarrage serveur: " + e.getMessage());
             isHost = false;
@@ -684,19 +719,21 @@ public class NetworkManager {
         boolean dirty = false;
         Rectangle pb = sp.getBounds();
 
-        // 1. Ressorts (Springs)
-        for (LevelObjectsStateMessage.SpringData s : serverSprings) {
-            Rectangle sb = new Rectangle(s.x + 2f, s.y, SpringPad.SIZE - 4f, 20f);
-            if (pb.overlaps(sb) && sp.velocityY <= 40f) {
-                sp.y = s.y + 20f;
-                sp.velocityY = Constants.JUMP_FORCE * 1.55f;
-                sp.isGrounded = false;
-                sp.standingMovingPlatformId = -1;
-                sp.updateBounds();
-                s.triggerCount++;
-                dirty = true;
+            // 1. Ressorts (Springs)
+            for (LevelObjectsStateMessage.SpringData s : serverSprings) {
+                Rectangle sb = new Rectangle(s.x + 2f, s.y, SpringPad.SIZE - 4f, 20f);
+                if (pb.overlaps(sb) && sp.velocityY <= 40f) {
+                    sp.y = s.y + 20f;
+                    sp.velocityY = Constants.JUMP_FORCE * 1.55f;
+                    sp.isGrounded = false;
+                    sp.coyoteTimer = 0f;
+                    sp.launchedBySpring = true;
+                    sp.standingMovingPlatformId = -1;
+                    sp.updateBounds();
+                    s.triggerCount++;
+                    dirty = true;
+                }
             }
-        }
 
         // 2. Checkpoints intermédiaires (partagés avec toute l'équipe !)
         for (LevelObjectsStateMessage.CheckpointData cp : serverCheckpoints) {
@@ -767,6 +804,8 @@ public class NetworkManager {
                 enemy.defeatedByPlayerId = sp.playerId;
                 sp.velocityY = Constants.JUMP_FORCE * 0.78f;
                 sp.isGrounded = false;
+                sp.coyoteTimer = 0f;
+                sp.launchedBySpring = true;
                 sp.score += 3; // Bonus +3 pièces/points pour l'écrasement d'un slime !
                 sp.invincibilityTimer = Math.max(sp.invincibilityTimer, 0.25f);
                 sendEnemyStateToAllTCP();
@@ -1087,7 +1126,13 @@ public class NetworkManager {
     // ============================================================
 
     public void connectToHost(String hostAddress) {
-        System.out.println("Connexion à: " + hostAddress);
+        int defaultTcp = isHost ? activeTcpPort : TCP_PORT;
+        int defaultUdp = isHost ? activeUdpPort : UDP_PORT;
+        connectToHost(hostAddress, defaultTcp, defaultUdp);
+    }
+
+    public void connectToHost(String hostAddress, int customTcpPort, int customUdpPort) {
+        System.out.println("Connexion à: " + hostAddress + ":" + customTcpPort);
 
         if (client != null) {
             try { client.stop(); client.close(); } catch (Exception ignored) {}
@@ -1124,9 +1169,7 @@ public class NetworkManager {
             });
 
             client.start();
-            int targetTcp = isHost ? activeTcpPort : TCP_PORT;
-            int targetUdp = isHost ? activeUdpPort : UDP_PORT;
-            client.connect(5000, hostAddress, targetTcp, targetUdp);
+            client.connect(5000, hostAddress, customTcpPort, customUdpPort);
         } catch (IOException e) {
             System.err.println("Erreur connexion: " + e.getMessage());
             isConnected = false;
@@ -1223,9 +1266,14 @@ public class NetworkManager {
 
     public void sendPlayerInput(boolean leftPressed, boolean rightPressed,
                                 boolean jumpPressed, int inputSequence) {
+        sendPlayerInput(leftPressed, rightPressed, jumpPressed, jumpPressed, inputSequence);
+    }
+
+    public void sendPlayerInput(boolean leftPressed, boolean rightPressed,
+                                boolean jumpPressed, boolean jumpHeld, int inputSequence) {
         if (client != null && client.isConnected()) {
             PlayerInputMessage inputMessage = new PlayerInputMessage(
-                localPlayerId, leftPressed, rightPressed, jumpPressed, inputSequence
+                localPlayerId, leftPressed, rightPressed, jumpPressed, jumpHeld, inputSequence
             );
             client.sendUDP(inputMessage);
         }
@@ -1339,6 +1387,7 @@ public class NetworkManager {
         if (sp.isDowned) {
             sp.currentInputX = 0;
             sp.currentJumpPressed = false;
+            sp.currentJumpHeld = false;
             return;
         }
 
@@ -1346,6 +1395,7 @@ public class NetworkManager {
         if (message.leftPressed) sp.currentInputX -= 1;
         if (message.rightPressed) sp.currentInputX += 1;
         if (message.jumpPressed) sp.currentJumpPressed = true;
+        sp.currentJumpHeld = message.jumpHeld;
     }
 
     private void handlePlayerCharacter(PlayerCharacterMessage message) {
@@ -1538,6 +1588,7 @@ public class NetworkManager {
     public void disconnect() {
         System.out.println("DISCONNECT appelé - Host: " + isHost + ", Connecté: " + isConnected);
 
+        LanDiscoveryManager.getInstance().stopHostResponder();
         serverTimerStarted = false;
         serverRoundEnded = false;
 

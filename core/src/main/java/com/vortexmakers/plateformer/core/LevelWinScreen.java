@@ -25,6 +25,7 @@ import com.vortexmakers.plateformer.network.messages.*;
 import com.vortexmakers.plateformer.utils.AssetManager;
 import com.vortexmakers.plateformer.utils.AudioManager;
 import com.vortexmakers.plateformer.utils.FontManager;
+import com.vortexmakers.plateformer.utils.ParticleSystem;
 
 import java.util.*;
 
@@ -52,6 +53,7 @@ public class LevelWinScreen implements Screen, NetworkListener {
     private final java.util.List<PlayerScore> rankedPlayers;
     private final NetworkManager networkManager;
     private final ProgressionManager.VictorySummary victorySummary;
+    private ParticleSystem confettiParticles;
     private float animTimer = 0f;
     private boolean leaving = false;
 
@@ -176,6 +178,7 @@ public class LevelWinScreen implements Screen, NetworkListener {
         stage = new Stage(new FitViewport(VW, VH));
         Gdx.input.setInputProcessor(stage);
         createButtonUI();
+        confettiParticles = new ParticleSystem();
 
         AudioManager.getInstance().playVictory();
     }
@@ -265,6 +268,11 @@ public class LevelWinScreen implements Screen, NetworkListener {
         titleFont.draw(batch, title, tx, VH - 36);
 
         renderPodiumInsidePanel();
+
+        if (confettiParticles != null) {
+            confettiParticles.updateConfetti(delta, VW, VH);
+            confettiParticles.render(batch);
+        }
 
         batch.end();
 
@@ -457,5 +465,6 @@ public class LevelWinScreen implements Screen, NetworkListener {
         if (btnNextTex != null) btnNextTex.dispose();
         if (btnNextHovTex != null) btnNextHovTex.dispose();
         if (btnDisabledTex != null) btnDisabledTex.dispose();
+        if (confettiParticles != null) { confettiParticles.dispose(); confettiParticles = null; }
     }
 }
