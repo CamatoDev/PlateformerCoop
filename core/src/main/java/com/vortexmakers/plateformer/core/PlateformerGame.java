@@ -10,6 +10,7 @@ import com.badlogic.gdx.Screen;
 import com.badlogic.gdx.graphics.GL20;
 import com.vortexmakers.plateformer.network.NetworkManager;
 import com.vortexmakers.plateformer.utils.AssetManager;
+import com.vortexmakers.plateformer.utils.ControlsManager;
 import com.vortexmakers.plateformer.utils.FontManager;
 
 import com.vortexmakers.plateformer.utils.AudioManager;
@@ -32,6 +33,7 @@ public class PlateformerGame extends Game {
 
     @Override
     public void render() {
+        ControlsManager.getInstance().pollControllerFrame();
         super.render();
 
         // TOUJOURS DISPONIBLE

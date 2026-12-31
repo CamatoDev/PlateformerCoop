@@ -1336,6 +1336,11 @@ public class GameScreen implements Screen, NetworkListener {
             return;
         }
 
+        // Si le joueur est en train d'assigner une touche ou un bouton manette dans le menu pause, ne pas fermer la pause !
+        if (paused && pauseMenu != null && pauseMenu.isCapturingBinding()) {
+            return;
+        }
+
         boolean key = ControlsManager.getInstance().isActionJustPressed(Action.PAUSE);
         if (key) {
             if (paused) {

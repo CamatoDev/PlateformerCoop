@@ -7,6 +7,7 @@ import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Window;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3WindowAdapter;
 import com.vortexmakers.plateformer.core.PlateformerGame;
+import com.vortexmakers.plateformer.utils.ControlsManager;
 import org.lwjgl.glfw.GLFWNativeWin32;
 import org.lwjgl.system.APIUtil;
 import org.lwjgl.system.JNI;
@@ -48,26 +49,29 @@ public class Lwjgl3Launcher {
         config.setWindowIcon(Files.FileType.Internal, ICON_PATHS);
         config.setResizable(true);
 
-        if (isWindows) {
-            config.setWindowListener(new Lwjgl3WindowAdapter() {
-                private Lwjgl3Window mainWindow;
-                private boolean refreshedAfterFocus = false;
+        final Lwjgl3InputBridge inputBridge = new Lwjgl3InputBridge();
+        config.setWindowListener(new Lwjgl3WindowAdapter() {
+            private Lwjgl3Window mainWindow;
+            private boolean refreshedAfterFocus = false;
 
-                @Override
-                public void created(Lwjgl3Window window) {
-                    this.mainWindow = window;
+            @Override
+            public void created(Lwjgl3Window window) {
+                this.mainWindow = window;
+                // Une fois la fenêtre GLFW créée, glfwGetKeyName et les manettes GLFW sont 100% opérationnels
+                ControlsManager.setPlatformBridge(inputBridge);
+                if (isWindows) {
                     enforceWindowsTaskbarIcon(window);
                 }
+            }
 
-                @Override
-                public void focusGained() {
-                    if (!refreshedAfterFocus && mainWindow != null) {
-                        refreshedAfterFocus = true;
-                        enforceWindowsTaskbarIcon(mainWindow);
-                    }
+            @Override
+            public void focusGained() {
+                if (isWindows && !refreshedAfterFocus && mainWindow != null) {
+                    refreshedAfterFocus = true;
+                    enforceWindowsTaskbarIcon(mainWindow);
                 }
-            });
-        }
+            }
+        });
 
         new Lwjgl3Application(new PlateformerGame(), config);
     }

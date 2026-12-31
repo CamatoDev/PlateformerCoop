@@ -30,10 +30,7 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * SETTINGSSCREEN - Menu Paramètres complet :
- * - Volumes Musique & Effets Sonores (SFX) persistants
- * - Plein écran
- * - Présets clavier 1-clic (AZERTY / QWERTY) & Rebinding libre touche par touche.
+ * SETTINGSSCREEN - Menu Paramètres complet (Audio, Plein Écran, Clavier AZERTY/QWERTY réel & Manette).
  */
 public class SettingsScreen implements Screen {
 
@@ -51,12 +48,22 @@ public class SettingsScreen implements Screen {
     private Texture background;
     private TextButton azertyPresetBtn;
     private TextButton qwertyPresetBtn;
-    private final Map<Action, TextButton> actionBindButtons = new EnumMap<>(Action.class);
+    private Label gamepadStatusLabel;
+    private Table gamepadStatusPill;
+    private TextureRegionDrawable padConnectedPillBg;
+    private TextureRegionDrawable padDisconnectedPillBg;
+    private boolean lastPadConnectedState = false;
+
+    private final Map<Action, TextButton> keyBindButtons = new EnumMap<>(Action.class);
+    private final Map<Action, TextButton> padBindButtons = new EnumMap<>(Action.class);
     private Label rebindHintLabel;
 
-    private Action awaitingRebindAction = null;
+    private Action awaitingKeyAction = null;
+    private Action awaitingPadAction = null;
+
     private TextButton.TextButtonStyle keyNormalStyle;
-    private TextButton.TextButtonStyle keyCaptureStyle;
+    private TextButton.TextButtonStyle padNormalStyle;
+    private TextButton.TextButtonStyle captureActiveStyle;
     private TextButton.TextButtonStyle presetActiveStyle;
     private TextButton.TextButtonStyle presetInactiveStyle;
 
@@ -195,21 +202,28 @@ public class SettingsScreen implements Screen {
         BitmapFont smallFont    = fm.getSmall();
         BitmapFont captionFont  = fm.getCaption();
 
-        keyNormalStyle = makeBtnStyle(smallFont, 154, 42, 16,
+        keyNormalStyle = makeBtnStyle(captionFont, 184, 36, 14,
             new Color(0.24f, 0.16f, 0.44f, 1f), new Color(0.35f, 0.25f, 0.60f, 1f),
             new Color(1f, 0.95f, 0.68f, 1f));
 
-        keyCaptureStyle = makeBtnStyle(smallFont, 154, 42, 16,
-            new Color(0.95f, 0.68f, 0.22f, 1f), new Color(0.98f, 0.76f, 0.34f, 1f),
+        padNormalStyle = makeBtnStyle(captionFont, 198, 36, 14,
+            new Color(0.18f, 0.36f, 0.54f, 1f), new Color(0.26f, 0.48f, 0.70f, 1f),
+            new Color(0.78f, 0.96f, 1f, 1f));
+
+        captureActiveStyle = makeBtnStyle(captionFont, 198, 36, 14,
+            new Color(0.95f, 0.66f, 0.20f, 1f), new Color(0.98f, 0.75f, 0.32f, 1f),
             Color.WHITE);
 
-        presetActiveStyle = makeBtnStyle(captionFont, 210, 38, 18,
+        presetActiveStyle = makeBtnStyle(captionFont, 168, 34, 16,
             new Color(0.38f, 0.80f, 0.48f, 1f), new Color(0.48f, 0.88f, 0.58f, 1f),
             Color.WHITE);
 
-        presetInactiveStyle = makeBtnStyle(captionFont, 210, 38, 18,
+        presetInactiveStyle = makeBtnStyle(captionFont, 168, 34, 16,
             new Color(0.54f, 0.48f, 0.78f, 0.92f), new Color(0.66f, 0.60f, 0.88f, 1f),
             Color.WHITE);
+
+        padConnectedPillBg = drawable(makeRoundRect(220, 32, 16, new Color(0.26f, 0.72f, 0.46f, 0.95f)));
+        padDisconnectedPillBg = drawable(makeRoundRect(220, 32, 16, new Color(0.46f, 0.44f, 0.62f, 0.90f)));
 
         buildUI(subtitleFont, bodyFont, smallFont, captionFont, audio);
         installKeyCaptureListener();
@@ -225,31 +239,55 @@ public class SettingsScreen implements Screen {
         stage.addActor(root);
 
         Table panel = new Table();
-        panel.setBackground(drawable(makeKawaiiFrame(780, 624, 34f,
+        panel.setBackground(drawable(makeKawaiiFrame(836, 656, 34f,
             new Color(0.96f, 0.97f, 1.00f, 0.96f),
             new Color(0.88f, 0.92f, 1.00f, 0.96f),
             new Color(0.56f, 0.72f, 0.96f, 1f))));
-        panel.top().pad(20, 34, 20, 34);
+        panel.top().pad(16, 28, 16, 28);
 
         Label.LabelStyle headerStyle = new Label.LabelStyle(subtitleFont, new Color(0.24f, 0.16f, 0.46f, 1f));
-        Label.LabelStyle sectionStyle = new Label.LabelStyle(smallFont, new Color(0.34f, 0.22f, 0.58f, 1f));
-        Label.LabelStyle labelStyle = new Label.LabelStyle(smallFont, new Color(0.20f, 0.14f, 0.36f, 1f));
-        Label.LabelStyle valStyle = new Label.LabelStyle(smallFont, new Color(0.36f, 0.24f, 0.62f, 1f));
+        Label.LabelStyle labelStyle  = new Label.LabelStyle(captionFont, new Color(0.20f, 0.14f, 0.36f, 1f));
+        Label.LabelStyle valStyle    = new Label.LabelStyle(smallFont, new Color(0.36f, 0.24f, 0.62f, 1f));
 
-        panel.add(new Label("PARAMETRES DU JEU", headerStyle)).colspan(3).padBottom(14);
+        // En-tête : Titre + Bouton Plein Écran à droite
+        Table topHeader = new Table();
+        topHeader.add(new Label("PARAMETRES DU JEU", headerStyle)).left().expandX();
+
+        topHeader.add(new Label("Plein Ecran :", labelStyle)).padRight(8);
+        final TextButton fsBtn = new TextButton(
+            Gdx.graphics.isFullscreen() ? "ACTIF (OUI)" : "FENETRE",
+            makeBtnStyle(captionFont, 146, 36, 17,
+                new Color(0.50f, 0.70f, 0.95f, 1f), new Color(0.62f, 0.80f, 1.00f, 1f), Color.WHITE)
+        );
+        fsBtn.addListener(new ClickListener() {
+            @Override
+            public void clicked(InputEvent event, float x, float y) {
+                if (Gdx.graphics.isFullscreen()) {
+                    Gdx.graphics.setWindowedMode(1080, 720);
+                    fsBtn.setText("FENETRE");
+                } else {
+                    Gdx.graphics.setFullscreenMode(Gdx.graphics.getDisplayMode());
+                    fsBtn.setText("ACTIF (OUI)");
+                }
+            }
+        });
+        AudioManager.attachUiSounds(fsBtn);
+        topHeader.add(fsBtn).size(146, 36).right();
+
+        panel.add(topHeader).width(770).padBottom(10);
         panel.row();
 
         // ============================================================
-        // 1. AUDIO & AFFICHAGE
+        // 1. AUDIO COMPACT (770 x 108)
         // ============================================================
         Table audioCard = new Table();
-        audioCard.setBackground(drawable(makeRoundRect(710, 174, 22, new Color(1f, 1f, 1f, 0.72f))));
-        audioCard.pad(12, 22, 12, 22);
+        audioCard.setBackground(drawable(makeRoundRect(770, 108, 20, new Color(1f, 1f, 1f, 0.74f))));
+        audioCard.pad(10, 22, 10, 22);
 
         Slider.SliderStyle ss = new Slider.SliderStyle();
-        ss.background = drawable(makeRoundRect(270, 12, 6, new Color(0.75f, 0.80f, 0.94f, 1f)));
-        ss.knobBefore = drawable(makeRoundRect(270, 12, 6, new Color(0.62f, 0.50f, 0.92f, 1f)));
-        ss.knob = drawable(makeCircle(26, new Color(0.34f, 0.22f, 0.58f, 1f)));
+        ss.background = drawable(makeRoundRect(340, 12, 6, new Color(0.75f, 0.80f, 0.94f, 1f)));
+        ss.knobBefore = drawable(makeRoundRect(340, 12, 6, new Color(0.62f, 0.50f, 0.92f, 1f)));
+        ss.knob = drawable(makeCircle(24, new Color(0.34f, 0.22f, 0.58f, 1f)));
 
         final Slider musicSlider = new Slider(0f, 1f, 0.05f, false, ss);
         musicSlider.setValue(audio.getMusicVolume());
@@ -275,56 +313,33 @@ public class SettingsScreen implements Screen {
             }
         });
 
-        audioCard.add(new Label("Volume Musique", labelStyle)).left().width(210).padBottom(8);
-        audioCard.add(musicSlider).width(290).height(30).padBottom(8);
-        audioCard.add(musicValLbl).width(70).right().padBottom(8);
+        audioCard.add(new Label("Volume Musique", labelStyle)).left().width(210).padBottom(6);
+        audioCard.add(musicSlider).width(390).height(28).padBottom(6);
+        audioCard.add(musicValLbl).width(80).right().padBottom(6);
         audioCard.row();
 
-        audioCard.add(new Label("Effets Sonores (SFX)", labelStyle)).left().width(210).padBottom(10);
-        audioCard.add(sfxSlider).width(290).height(30).padBottom(10);
-        audioCard.add(sfxValLbl).width(70).right().padBottom(10);
-        audioCard.row();
+        audioCard.add(new Label("Effets Sonores (SFX)", labelStyle)).left().width(210);
+        audioCard.add(sfxSlider).width(390).height(28);
+        audioCard.add(sfxValLbl).width(80).right();
 
-        audioCard.add(new Label("Mode Plein Ecran", labelStyle)).left().width(210);
-        final TextButton fsBtn = new TextButton(
-            Gdx.graphics.isFullscreen() ? "DESACTIVER" : "ACTIVER",
-            makeBtnStyle(captionFont, 170, 38, 18,
-                new Color(0.52f, 0.72f, 0.96f, 1f), new Color(0.65f, 0.82f, 1.00f, 1f), Color.WHITE)
-        );
-        fsBtn.addListener(new ClickListener() {
-            @Override
-            public void clicked(InputEvent event, float x, float y) {
-                if (Gdx.graphics.isFullscreen()) {
-                    Gdx.graphics.setWindowedMode(1080, 720);
-                    fsBtn.setText("ACTIVER");
-                } else {
-                    Gdx.graphics.setFullscreenMode(Gdx.graphics.getDisplayMode());
-                    fsBtn.setText("DESACTIVER");
-                }
-            }
-        });
-        AudioManager.attachUiSounds(fsBtn);
-        audioCard.add(fsBtn).width(170).height(38).left().colspan(2);
-
-        panel.add(audioCard).size(710, 174).colspan(3).padBottom(14);
+        panel.add(audioCard).size(770, 108).padBottom(12);
         panel.row();
 
         // ============================================================
-        // 2. CONFIGURATION CLAVIER (PRÉSETS AZERTY / QWERTY + REBINDING)
+        // 2. CONFIGURATION CLAVIER (AZERTY / QWERTY) & MANETTE (770 x 366)
         // ============================================================
         Table controlsCard = new Table();
-        controlsCard.setBackground(drawable(makeRoundRect(710, 266, 22, new Color(1f, 1f, 1f, 0.78f))));
-        controlsCard.top().pad(12, 20, 10, 20);
+        controlsCard.setBackground(drawable(makeRoundRect(770, 366, 22, new Color(1f, 1f, 1f, 0.80f))));
+        controlsCard.top().pad(12, 18, 10, 18);
 
-        // Barre de titre + Présets rapides 1 clic
+        // Ligne des présets & état de la manette
         Table presetRow = new Table();
-        presetRow.add(new Label("CONTROLES CLAVIER :", sectionStyle)).left().padRight(18);
 
-        azertyPresetBtn = new TextButton("Preset AZERTY (Q/D/Z)", presetActiveStyle);
+        azertyPresetBtn = new TextButton("AZERTY (Q/D/Z)", presetActiveStyle);
         azertyPresetBtn.addListener(new ClickListener() {
             @Override
             public void clicked(InputEvent event, float x, float y) {
-                awaitingRebindAction = null;
+                cancelCapture();
                 ControlsManager.getInstance().applyAzertyPreset();
                 AudioManager.getInstance().playSwitch();
                 refreshControlsUI();
@@ -332,11 +347,11 @@ public class SettingsScreen implements Screen {
         });
         AudioManager.attachHoverSound(azertyPresetBtn);
 
-        qwertyPresetBtn = new TextButton("Preset QWERTY (A/D/W)", presetInactiveStyle);
+        qwertyPresetBtn = new TextButton("QWERTY (A/D/W)", presetInactiveStyle);
         qwertyPresetBtn.addListener(new ClickListener() {
             @Override
             public void clicked(InputEvent event, float x, float y) {
-                awaitingRebindAction = null;
+                cancelCapture();
                 ControlsManager.getInstance().applyQwertyPreset();
                 AudioManager.getInstance().playSwitch();
                 refreshControlsUI();
@@ -344,84 +359,142 @@ public class SettingsScreen implements Screen {
         });
         AudioManager.attachHoverSound(qwertyPresetBtn);
 
-        presetRow.add(azertyPresetBtn).size(210, 38).padRight(10);
-        presetRow.add(qwertyPresetBtn).size(210, 38);
+        TextButton resetPadBtn = new TextButton("Reset Manette",
+            makeBtnStyle(captionFont, 146, 34, 16,
+                new Color(0.42f, 0.58f, 0.80f, 1f), new Color(0.54f, 0.70f, 0.90f, 1f), Color.WHITE));
+        resetPadBtn.addListener(new ClickListener() {
+            @Override
+            public void clicked(InputEvent event, float x, float y) {
+                cancelCapture();
+                ControlsManager.getInstance().resetGamepadDefaults();
+                AudioManager.getInstance().playSwitch();
+                refreshControlsUI();
+            }
+        });
+        AudioManager.attachHoverSound(resetPadBtn);
 
-        controlsCard.add(presetRow).growX().padBottom(14);
+        gamepadStatusPill = new Table();
+        gamepadStatusPill.setBackground(padDisconnectedPillBg);
+        gamepadStatusPill.pad(4, 10, 4, 10);
+        gamepadStatusLabel = new Label("Manette : Aucune", new Label.LabelStyle(captionFont, Color.WHITE));
+        gamepadStatusPill.add(gamepadStatusLabel);
+
+        presetRow.add(azertyPresetBtn).size(168, 34).padRight(8);
+        presetRow.add(qwertyPresetBtn).size(168, 34).padRight(8);
+        presetRow.add(resetPadBtn).size(146, 34).padRight(10);
+        presetRow.add(gamepadStatusPill).size(226, 32).right();
+
+        controlsCard.add(presetRow).growX().padBottom(10);
         controlsCard.row();
 
-        // Grille 2x2 des 4 actions rebindables
-        Table grid = new Table();
-        addRebindCell(grid, Action.MOVE_LEFT,  "Aller a gauche", captionFont);
-        addRebindCell(grid, Action.MOVE_RIGHT, "Aller a droite", captionFont);
-        grid.row().padTop(10);
-        addRebindCell(grid, Action.JUMP,       "Sauter",         captionFont);
-        addRebindCell(grid, Action.PAUSE,      "Pause",          captionFont);
+        // En-tête de colonnes : Action | Clavier | Manette
+        Label.LabelStyle colHead = new Label.LabelStyle(captionFont, new Color(0.38f, 0.26f, 0.62f, 1f));
+        Table headerCols = new Table();
+        headerCols.pad(0, 12, 2, 12);
+        headerCols.add(new Label("Action en jeu", colHead)).width(310).left();
+        headerCols.add(new Label("Touche Clavier", colHead)).width(196).center();
+        headerCols.add(new Label("Bouton Manette", colHead)).width(206).center();
+        controlsCard.add(headerCols).growX().padBottom(4);
+        controlsCard.row();
 
-        controlsCard.add(grid).padBottom(12);
+        // 4 lignes d'actions (Clavier + Manette)
+        Table rowsTable = new Table();
+        addDualBindRow(rowsTable, Action.MOVE_LEFT,  "Aller a gauche (+ Fleche G. / Stick)", captionFont);
+        addDualBindRow(rowsTable, Action.MOVE_RIGHT, "Aller a droite (+ Fleche D. / Stick)", captionFont);
+        addDualBindRow(rowsTable, Action.JUMP,       "Sauter (+ ESPACE & Fleche Haut)",      captionFont);
+        addDualBindRow(rowsTable, Action.PAUSE,      "Menu Pause (+ Echap)",                 captionFont);
+
+        controlsCard.add(rowsTable).padBottom(8);
         controlsCard.row();
 
         rebindHintLabel = new Label(
-            "Cliquez sur une touche pour la modifier (les Fleches et Echap restent toujours actifs).",
-            new Label.LabelStyle(captionFont, new Color(0.36f, 0.28f, 0.56f, 1f))
+            "Cliquez sur une case Clavier ou Manette pour la reconfigurer (ESPACE saute toujours !).",
+            new Label.LabelStyle(captionFont, new Color(0.34f, 0.26f, 0.54f, 1f))
         );
         controlsCard.add(rebindHintLabel);
 
-        panel.add(controlsCard).size(710, 266).colspan(3).padBottom(16);
+        panel.add(controlsCard).size(770, 366).padBottom(12);
         panel.row();
 
         // ============================================================
         // 3. BOUTON RETOUR AU MENU
         // ============================================================
         TextButton returnBtn = new TextButton("< Retour au menu",
-            makeBtnStyle(bodyFont, 270, 58, 26,
+            makeBtnStyle(bodyFont, 270, 52, 24,
                 new Color(1.00f, 0.66f, 0.76f, 1f), new Color(1.00f, 0.80f, 0.86f, 1f), Color.WHITE));
         returnBtn.addListener(new ClickListener() {
             @Override
             public void clicked(InputEvent event, float x, float y) {
-                awaitingRebindAction = null;
+                cancelCapture();
                 game.setScreen(new TitleScreen(game));
             }
         });
         AudioManager.attachUiSounds(returnBtn);
-        panel.add(returnBtn).size(270, 58).colspan(3);
+        panel.add(returnBtn).size(270, 52);
 
-        root.add(panel).size(780, 624);
+        root.add(panel).size(836, 656);
     }
 
-    private void addRebindCell(Table grid, final Action action, String actionLabel, BitmapFont captionFont) {
-        Table cell = new Table();
-        cell.setBackground(drawable(makeRoundRect(326, 56, 16, new Color(0.91f, 0.89f, 0.98f, 0.95f))));
-        cell.pad(6, 14, 6, 10);
+    private void addDualBindRow(Table container, final Action action, String actionText, BitmapFont captionFont) {
+        Table row = new Table();
+        row.setBackground(drawable(makeRoundRect(732, 46, 14, new Color(0.92f, 0.90f, 0.98f, 0.95f))));
+        row.pad(4, 14, 4, 10);
 
-        cell.add(new Label(actionLabel,
-            new Label.LabelStyle(captionFont, new Color(0.24f, 0.16f, 0.42f, 1f)))).left().expandX();
+        row.add(new Label(actionText,
+            new Label.LabelStyle(captionFont, new Color(0.22f, 0.14f, 0.40f, 1f)))).width(308).left();
 
         TextButton keyBtn = new TextButton("", keyNormalStyle);
         keyBtn.addListener(new ClickListener() {
             @Override
             public void clicked(InputEvent event, float x, float y) {
                 AudioManager.getInstance().playClick();
-                if (awaitingRebindAction == action) {
-                    awaitingRebindAction = null;
-                } else {
-                    awaitingRebindAction = action;
-                }
+                awaitingPadAction = null;
+                awaitingKeyAction = (awaitingKeyAction == action) ? null : action;
                 refreshControlsUI();
             }
         });
         AudioManager.attachHoverSound(keyBtn);
-        actionBindButtons.put(action, keyBtn);
-        cell.add(keyBtn).size(154, 42).right();
+        keyBindButtons.put(action, keyBtn);
+        row.add(keyBtn).size(184, 36).padRight(14);
 
-        grid.add(cell).size(326, 56).padLeft(7).padRight(7);
+        TextButton padBtn = new TextButton("", padNormalStyle);
+        padBtn.addListener(new ClickListener() {
+            @Override
+            public void clicked(InputEvent event, float x, float y) {
+                AudioManager.getInstance().playClick();
+                awaitingKeyAction = null;
+                awaitingPadAction = (awaitingPadAction == action) ? null : action;
+                refreshControlsUI();
+            }
+        });
+        AudioManager.attachHoverSound(padBtn);
+        padBindButtons.put(action, padBtn);
+        row.add(padBtn).size(198, 36);
+
+        container.add(row).size(732, 46).padBottom(6);
+        container.row();
+    }
+
+    private void cancelCapture() {
+        awaitingKeyAction = null;
+        awaitingPadAction = null;
     }
 
     private void installKeyCaptureListener() {
         stage.addListener(new InputListener() {
             @Override
             public boolean keyDown(InputEvent event, int keycode) {
-                if (awaitingRebindAction == null) {
+                if (awaitingPadAction != null) {
+                    if (keycode == Input.Keys.ESCAPE) {
+                        cancelCapture();
+                        AudioManager.getInstance().playClick();
+                        refreshControlsUI();
+                        return true;
+                    }
+                    return false;
+                }
+
+                if (awaitingKeyAction == null) {
                     if (keycode == Input.Keys.ESCAPE) {
                         game.setScreen(new TitleScreen(game));
                         return true;
@@ -430,19 +503,18 @@ public class SettingsScreen implements Screen {
                 }
 
                 if (keycode == Input.Keys.ESCAPE) {
-                    // Annuler la capture en cours
-                    awaitingRebindAction = null;
+                    cancelCapture();
                     AudioManager.getInstance().playClick();
                     refreshControlsUI();
                     return true;
                 }
 
-                if (ControlsManager.getInstance().setKey(awaitingRebindAction, keycode)) {
-                    awaitingRebindAction = null;
+                if (ControlsManager.getInstance().setKey(awaitingKeyAction, keycode)) {
+                    awaitingKeyAction = null;
                     AudioManager.getInstance().playSwitch();
                     refreshControlsUI();
                 } else {
-                    rebindHintLabel.setText("Cette touche est reservee — choisissez une autre touche (ou Echap pour annuler).");
+                    rebindHintLabel.setText("Touche reservee — choisissez une autre touche (ou Echap pour annuler).");
                 }
                 return true;
             }
@@ -460,29 +532,77 @@ public class SettingsScreen implements Screen {
             qwertyPresetBtn.setStyle(ControlsManager.PRESET_QWERTY.equals(preset) ? presetActiveStyle : presetInactiveStyle);
         }
 
-        for (Map.Entry<Action, TextButton> entry : actionBindButtons.entrySet()) {
-            Action act = entry.getKey();
-            TextButton btn = entry.getValue();
-            if (act == awaitingRebindAction) {
-                btn.setStyle(keyCaptureStyle);
-                btn.setText("Appuyez...");
-            } else {
-                btn.setStyle(keyNormalStyle);
-                btn.setText(ControlsManager.formatKeyName(cm.getKey(act)));
+        refreshGamepadStatusBadge();
+
+        for (Action act : Action.values()) {
+            TextButton kb = keyBindButtons.get(act);
+            if (kb != null) {
+                if (act == awaitingKeyAction) {
+                    kb.setStyle(captureActiveStyle);
+                    kb.setText("Touche...");
+                } else {
+                    kb.setStyle(keyNormalStyle);
+                    kb.setText(ControlsManager.formatKeyName(cm.getKey(act)));
+                }
+            }
+
+            TextButton pb = padBindButtons.get(act);
+            if (pb != null) {
+                if (act == awaitingPadAction) {
+                    pb.setStyle(captureActiveStyle);
+                    pb.setText("Bouton manette...");
+                } else {
+                    pb.setStyle(padNormalStyle);
+                    pb.setText(ControlsManager.formatGamepadButtonName(cm.getGamepadButton(act)));
+                }
             }
         }
 
         if (rebindHintLabel != null) {
-            if (awaitingRebindAction != null) {
-                rebindHintLabel.setText("Appuyez sur la nouvelle touche souhaitee (ou Echap pour annuler)...");
+            if (awaitingKeyAction != null) {
+                rebindHintLabel.setText("Appuyez sur la touche clavier souhaitee (ou Echap pour annuler)...");
+            } else if (awaitingPadAction != null) {
+                rebindHintLabel.setText(cm.isGamepadConnected()
+                    ? "Appuyez sur un bouton de votre manette (ou Echap pour annuler)..."
+                    : "Branchez une manette et appuyez sur un bouton (ou Echap pour annuler)...");
             } else {
-                rebindHintLabel.setText("Cliquez sur une touche pour la modifier (les Fleches et Echap restent toujours actifs).");
+                rebindHintLabel.setText("Cliquez sur une case Clavier ou Manette pour la reconfigurer (ESPACE saute toujours !).");
+            }
+        }
+    }
+
+    private void refreshGamepadStatusBadge() {
+        ControlsManager cm = ControlsManager.getInstance();
+        boolean padConn = cm.isGamepadConnected();
+        lastPadConnectedState = padConn;
+        if (gamepadStatusPill != null && gamepadStatusLabel != null) {
+            gamepadStatusPill.setBackground(padConn ? padConnectedPillBg : padDisconnectedPillBg);
+            if (padConn) {
+                String name = cm.getConnectedGamepadName();
+                if (name != null && name.length() > 14) name = name.substring(0, 14) + "..";
+                gamepadStatusLabel.setText("Manette : " + (name != null ? name : "Active"));
+            } else {
+                gamepadStatusLabel.setText("Manette : Aucune");
             }
         }
     }
 
     @Override
     public void render(float delta) {
+        ControlsManager cm = ControlsManager.getInstance();
+        if (cm.isGamepadConnected() != lastPadConnectedState) {
+            refreshGamepadStatusBadge();
+        }
+
+        if (awaitingPadAction != null) {
+            int pressedPadBtn = cm.pollJustPressedGamepadButton();
+            if (pressedPadBtn >= 0 && cm.setGamepadButton(awaitingPadAction, pressedPadBtn)) {
+                awaitingPadAction = null;
+                AudioManager.getInstance().playSwitch();
+                refreshControlsUI();
+            }
+        }
+
         Gdx.gl.glClearColor(0.55f, 0.76f, 0.96f, 1f);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
 
